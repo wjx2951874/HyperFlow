@@ -32,10 +32,15 @@ jobs:
         run: yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
 
       - name: Inject signing secrets (optional)
-        if: env.HF_KEYSTORE_B64 != ''
         env:
           HF_KEYSTORE_B64: ${{ secrets.HF_KEYSTORE_B64 }}
-        run: echo "$HF_KEYSTORE_B64" | base64 -d > keystore.jks
+        run: |
+          if [ -n "$HF_KEYSTORE_B64" ]; then
+            echo "$HF_KEYSTORE_B64" | base64 -d > keystore.jks
+            echo "keystore injected"
+          else
+            echo "no keystore secret, will use debug signing"
+          fi
 
       - name: Build APK
         working-directory: hyperflow-miuix
@@ -76,7 +81,7 @@ EOF
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HyperFlow-${VERSION_NAME}-flashable
+          name: HyperFlow-${{ env.VERSION_NAME }}-flashable
           path: HyperFlow-${VERSION_NAME}-flashable.zip
 
       - name: Create GitHub Release (tags only)
