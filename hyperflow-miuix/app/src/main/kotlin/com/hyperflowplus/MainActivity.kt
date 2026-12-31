@@ -229,9 +229,13 @@ fun HyperFlowApp() {
                 }
             }, 1500)
         }
-        // 引导判断：首次（App 私有标记，root 无关）显示引导页；连点"关于-HyperFlow"3 次可重开
+        // 引导判断：首次（App 私有标记，root 无关）显示引导页；连点"关于-HyperFlow"3 次可重开。
+        // 1.2.0：未激活同样强制进引导页 —— 激活是使用门槛，不是可选建议。
+        // 已激活且首次标记已写，才直接进主界面。
         LaunchedEffect(Unit) {
-            state.showOnboarding = !state.firstRunDone
+            val ctx = state.ctx
+            state.showOnboarding = !state.firstRunDone ||
+                    (ctx != null && !com.hyperflowplus.demu.DemuActivation.isActivated(ctx))
         }
 
         // 1.2.0：启动时静默复核激活状态 + 每日一次心跳上报

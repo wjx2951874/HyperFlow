@@ -287,18 +287,26 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier) {
                             "查看完整条款与数据说明",
                     onClick = { MainHolder.onOpenAgreement() }
                 )
-                /* 1.2.0：激活信息与取消激活。协议第七条承诺了这个入口，必须真的能点。 */
+                /* 1.2.0：激活信息与取消激活。协议第七条承诺了这个入口，必须真的能点。
+                 * 未激活时点进来是"去激活"（跳引导页激活步骤），不存在"或直接使用"这条路。 */
                 ArrowPreference(
                     title = "激活状态",
                     summary = if (com.hyperflowplus.demu.DemuActivation.isActivated(context))
                         "已激活：" + (com.hyperflowplus.demu.DemuActivation.coolapkName(context) ?: "")
-                    else "未激活",
-                    onClick = { showDeactivate = true }
+                    else "未激活 · 点击去激活",
+                    onClick = {
+                        if (com.hyperflowplus.demu.DemuActivation.isActivated(context)) {
+                            showDeactivate = true
+                        } else {
+                            MainHolder.onReopenOnboarding()
+                        }
+                    }
                 )
             }
         }
 
-        /* 取消激活确认：清本地标记并停止后续上报，不清服务端已有记录（协议里说明需私信删除） */
+        /* 取消激活确认：清本地标记并停止后续上报。
+         * 取消后激活门槛立即生效，App 会回到引导页要求重新激活，所以文案必须写清楚这一点。 */
         if (showDeactivate) {
             HyperDialog(
                 show = showDeactivate,
@@ -306,33 +314,22 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier) {
                 onDismiss = { showDeactivate = false }
             ) {
                 Text(
-                    if (com.hyperflowplus.demu.DemuActivation.isActivated(context))
-                        "将清除本机的激活标记，此后不再向服务器上报任何设备信息。\n" +
-                                "服务端已上传的历史记录不会随之删除，需要删除请酷安私信 @翰德姆。\n" +
-                                "清除后需要重新填写酷安昵称才能再次激活。"
-                    else
-                        "当前未激活。你可以回到引导页完成激活，或直接使用。",
+                    "取消后本机激活标记会被清除，App 会退回引导页、需要重新激活才能使用，" +
+                            "同时停止向服务器上报任何设备信息。\n" +
+                            "服务端已上传的历史记录不会随之删除，需要删除请酷安私信 @翰德姆。",
                     color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                     modifier = Modifier.padding(bottom = 20.dp)
                 )
-                if (com.hyperflowplus.demu.DemuActivation.isActivated(context)) {
-                    Button(
-                        onClick = {
-                            com.hyperflowplus.demu.DemuActivation.deactivate(context)
-                            showDeactivate = false
-                            Toast.makeText(context, "已取消激活", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("确认取消激活")
-                    }
-                } else {
-                    Button(
-                        onClick = { showDeactivate = false },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("知道了")
-                    }
+                Button(
+                    onClick = {
+                        com.hyperflowplus.demu.DemuActivation.deactivate(context)
+                        showDeactivate = false
+                        /* 门槛已生效：立刻回引导页激活，别让用户停在"未激活但还能操作"的中间态 */
+                        MainHolder.onReopenOnboarding()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("确认取消激活")
                 }
             }
         }

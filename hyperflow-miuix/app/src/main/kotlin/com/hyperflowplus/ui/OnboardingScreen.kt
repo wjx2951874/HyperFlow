@@ -1,23 +1,27 @@
 package com.hyperflowplus.ui
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -31,56 +35,90 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hyperflowplus.BuildConfig
 import com.hyperflowplus.HFState
+import com.hyperflowplus.R
 import com.hyperflowplus.demu.DemuActivation
+import com.hyperflowplus.demu.HfSystemInfo
 import com.hyperflowplus.demu.HyperFlowAgreement
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import top.yukonga.miuix.kmp.icon.extended.Lock
+import top.yukonga.miuix.kmp.icon.extended.Unlock
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 首次启动引导（全屏大卡片版，1.2.0 重做）。
+ * 首次启动引导，四步：
+ * 0 欢迎 → 1 条款与声明 → 2 激活 → 3 完成。
  *
- * 结构与 Demu 系列其他应用保持一致：整屏渐变底 + 大标题 + Miuix 大卡片 + 底部主按钮，
- * 一步一步来，不再用之前那个挤在底部的半屏小弹窗。
+ * 视觉与交互骨架照搬 Demu 互联（DemuConnect）的 OnboardingScreen：
+ *  - 顶部只留一枚返回箭头（[OnboardingHeader]），不放标题。
+ *  - 中间步骤统一 [StepPage]：64dp 图标 + title1 居中标题 + body2 副标题 + 卡片区。
+ *  - 卡片一律 [AppCard]（Miuix Card），内容用 BasicComponent 或 Column(padding 16/18) 撑起。
+ *  - 底部固定 [OnboardingControls]：「上一步 / 继续」两枚等宽按钮，48dp 高。
+ *  - 欢迎页是居中图标 + 应用名 + 底部主色胶囊按钮。
+ * 激活步骤的表单结构照搬 Demu 提权（dada-cve-build）的 ActivationScreen：
+ *  分节标题 [SectionLabel] + 本机信息卡 + 激活规则卡 + 作者卡 + 昵称输入 + 授权勾选。
  *
- * 四步：欢迎 → 协议与说明 → Demu 激活 → 准备完成。
- * 已同意过协议从第 2 步开始，已激活过直接从完成页收尾，升级用户不会被重复打扰。
+ * 1.2.0：激活是使用门槛。未激活不会让主界面出现（见 MainActivity 的 showOnboarding 判断），
+ * 引导页里也没有跳过入口。
  */
+private const val STEP_WELCOME = 0
+private const val STEP_TERMS = 1
+private const val STEP_ACTIVATE = 2
+private const val STEP_DONE = 3
+
 @Composable
 fun OnboardingScreen(state: HFState) {
-    val ctx = LocalContext.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
 
     var step by remember {
         mutableIntStateOf(
             when {
-                !DemuActivation.hasAgreed(ctx) -> 0
-                !DemuActivation.isActivated(ctx) -> 2
-                else -> 3
+                !DemuActivation.hasAgreed(context) -> STEP_WELCOME
+                !DemuActivation.isActivated(context) -> STEP_ACTIVATE
+                else -> STEP_DONE
             }
         )
     }
-    var agreed by remember { mutableStateOf(DemuActivation.hasAgreed(ctx)) }
-    var nick by remember { mutableStateOf(DemuActivation.coolapkName(ctx) ?: "") }
+    /* 条款页与激活页各有一个勾选，跟提权项目一致：两处都要用户亲自确认 */
+    var termsChecked by remember { mutableStateOf(DemuActivation.hasAgreed(context)) }
+    var consent by remember { mutableStateOf(DemuActivation.hasAgreed(context)) }
+    var nick by remember { mutableStateOf(DemuActivation.coolapkName(context) ?: "") }
     var busy by remember { mutableStateOf(false) }
-    var tip by remember { mutableStateOf("") }
-    /* 点「查看完整协议」时整屏切到协议页，返回回到当前步骤 */
+    var message by remember { mutableStateOf("") }
+    var showUidHelp by remember { mutableStateOf(false) }
     var showAgreement by remember { mutableStateOf(false) }
 
     if (showAgreement) {
@@ -88,441 +126,694 @@ fun OnboardingScreen(state: HFState) {
         return
     }
 
-    val pageTop = MiuixTheme.colorScheme.background
-    val pageBottom = MiuixTheme.colorScheme.surfaceVariant
-
+    /** 进主界面：没有激活一律退回激活步骤，不做"跳过" */
     fun finish() {
+        if (!DemuActivation.isActivated(context)) {
+            step = STEP_ACTIVATE
+            message = "需要先完成激活才能使用"
+            return
+        }
         state.markFirstRunDone()
         state.showOnboarding = false
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(pageTop, pageBottom)))
-    ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-        ) {
-            Spacer(Modifier.height(if (step == 0) 96.dp else 48.dp))
-
-            when (step) {
-                // ------------------------------------------------------------ 欢迎
-                0 -> {
-                    Text(
-                        "HyperFlow",
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onBackground
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "澎湃 OS 互联通知流转增强。",
-                        fontSize = 15.sp,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "让本该流转到另一台设备的通知、来电、短信，真正流转过去。",
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
-                    )
-                    Spacer(Modifier.height(28.dp))
-                    OB_FEATURES.forEach { f ->
-                        FeatureCard(f)
-                        Spacer(Modifier.height(10.dp))
-                    }
-                }
-
-                // ------------------------------------------------------------ 协议
-                1 -> {
-                    SectionTitle("开始之前")
-                    Text(
-                        "先看清楚三件事：它能做什么、会上传什么、不会碰什么。其余条款在完整协议里，建议顺手翻一遍。",
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
-                    )
-
-                    HyperFlowAgreement.highlights.forEachIndexed { i, (head, body) ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text(
-                                    head,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (i == 1) MiuixTheme.colorScheme.primary
-                                    else MiuixTheme.colorScheme.onBackground
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    body,
-                                    fontSize = 12.sp,
-                                    lineHeight = 19.sp,
-                                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.65f)
-                                )
-                            }
+    fun doActivate() {
+        if (busy) return
+        val who = nick.trim()
+        when {
+            who.isEmpty() -> message = "请先填写酷安昵称或 UID"
+            !consent -> message = "请先阅读并同意《用户协议与隐私政策》"
+            else -> {
+                message = ""
+                busy = true
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { DemuActivation.verify(context, who) }
+                    busy = false
+                    when (r.state) {
+                        DemuActivation.FollowState.FOLLOWING -> {
+                            DemuActivation.activate(context, r.name ?: who, r.uid)
+                            DemuActivation.event(context, "activation_ok")
+                            step = STEP_DONE
                         }
-                        Spacer(Modifier.height(10.dp))
-                    }
-
-                    BulletCard("使用前需要", OB_REQUIREMENTS)
-                    Spacer(Modifier.height(12.dp))
-
-                    TextButton(
-                        text = "查看完整协议（v${HyperFlowAgreement.VERSION}）",
-                        onClick = { showAgreement = true },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { agreed = !agreed }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            state = if (agreed) ToggleableState.On else ToggleableState.Off,
-                            onClick = { agreed = !agreed }
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "我已阅读并同意《用户协议与隐私政策》",
-                            fontSize = 13.sp,
-                            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-                        )
-                    }
-                }
-
-                // ------------------------------------------------------------ 激活
-                2 -> {
-                    SectionTitle("激活")
-                    Text(
-                        "关注酷安 @翰德姆 后，填入你的酷安昵称或 UID。服务端会核对粉丝列表，确认后即为激活。",
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
-                    )
-
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(
-                                "激活后可以",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onBackground
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "· 使用全部功能，并收到版本更新与兼容性修复\n" +
-                                        "· 每个账号可激活，换机后重新填一次即可\n" +
-                                        "· 断网时先放行，联网后自动复核",
-                                fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                            )
+                        DemuActivation.FollowState.NOT_FOLLOWING -> {
+                            DemuActivation.event(context, "activation_denied")
+                            message = r.message
+                                ?: "粉丝列表里暂时没有「$who」。刚关注可能要等十几秒，再点一次；" +
+                                "如果还是没有，确认昵称有没有打错。"
                         }
-                    }
-                    Spacer(Modifier.height(14.dp))
-
-                    TextField(
-                        value = nick,
-                        onValueChange = {
-                            nick = it
-                            tip = ""
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = "酷安昵称或 UID",
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Text,
-                            imeAction = ImeAction.Done
-                        )
-                    )
-                    if (tip.isNotBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            tip,
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.error
-                        )
-                    }
-                    if (busy) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "正在核对关注，请稍候…",
-                            fontSize = 12.sp,
-                            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    TextButton(
-                        text = "去酷安关注作者",
-                        onClick = { openAuthor(ctx) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                // ------------------------------------------------------------ 完成
-                else -> {
-                    Spacer(Modifier.height(40.dp))
-                    Text(
-                        "准备完成",
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onBackground
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        if (DemuActivation.isActivated(ctx))
-                            "已激活：" + (DemuActivation.coolapkName(ctx) ?: "") +
-                                    "，接下来在 Xposed 管理器里勾选作用域就能用了。"
-                        else
-                            "接下来在 Xposed 管理器里启用本模块并勾选作用域即可。",
-                        fontSize = 14.sp,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(
-                                "还差一步：作用域",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onBackground
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                "在 LSPosed / Vector 里启用 HyperFlow，勾选 6 项作用域（App 首页可以一键复制清单），" +
-                                        "然后重启手机。首页检测全绿就说明装好了。",
-                                fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                            )
+                        DemuActivation.FollowState.UNKNOWN -> {
+                            /* 读不到粉丝列表不等于没关注：先放行并标记，下次联网复核 */
+                            DemuActivation.activate(context, who, null)
+                            DemuActivation.markPending(context, who)
+                            DemuActivation.event(context, "activation_pending")
+                            step = STEP_DONE
                         }
                     }
                 }
             }
-
-            Spacer(Modifier.height(140.dp))
         }
+    }
 
-        // 底部固定主按钮
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 24.dp)
-        ) {
-            when (step) {
-                0 -> TextButton(
-                    text = "开始",
-                    onClick = { step = 1 },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                1 -> {
-                    TextButton(
-                        text = if (agreed) "继续" else "请先勾选同意",
-                        enabled = agreed,
-                        onClick = {
-                            if (!agreed) return@TextButton
-                            DemuActivation.recordAgreement(ctx)
-                            step = if (DemuActivation.isActivated(ctx)) 3 else 2
+    Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            if (step != STEP_WELCOME) {
+                OnboardingHeader(onBack = { step -= 1 })
+            }
+
+            Box(Modifier.weight(1f)) {
+                when (step) {
+                    STEP_WELCOME -> WelcomePage(onContinue = { step = STEP_TERMS })
+
+                    STEP_TERMS -> StepPage(
+                        icon = MiuixIcons.Lock,
+                        title = "条款与声明",
+                        subtitle = "请先阅读以下说明，同意后继续",
+                    ) {
+                        TermsPanel()
+                        Spacer(Modifier.height(12.dp))
+                        AgreementRow(
+                            checked = termsChecked,
+                            onCheckedChange = { termsChecked = it },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(
+                            text = "查看完整《用户协议与隐私政策》",
+                            onClick = { showAgreement = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    STEP_ACTIVATE -> ActivationPage(
+                        nick = nick,
+                        onNick = { nick = it.trimStart().take(24) },
+                        consent = consent,
+                        onConsent = { consent = it },
+                        showUidHelp = showUidHelp,
+                        onToggleUidHelp = { showUidHelp = !showUidHelp },
+                        message = message,
+                        onOpenAgreement = { showAgreement = true },
+                        onOpenAuthor = {
+                            DemuActivation.event(context, "activation_open_author")
+                            runCatching { uriHandler.openUri(DemuActivation.AUTHOR_COOLAPK) }
                         },
-                        modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(
-                        text = "退出",
-                        onClick = {
-                            finish()
-                            (ctx as? android.app.Activity)?.finish()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+
+                    else -> CenteredFinish()
                 }
-                2 -> {
-                    TextButton(
-                        text = if (busy) "校验中…" else "校验并激活",
-                        enabled = !busy,
-                        onClick = {
-                            if (busy) return@TextButton
-                            val who = nick.trim()
-                            if (who.isEmpty()) {
-                                tip = "请先填写酷安昵称或 UID"
-                                return@TextButton
+            }
+
+            if (step != STEP_WELCOME) {
+                OnboardingControls(
+                    primaryEnabled = when (step) {
+                        STEP_TERMS -> termsChecked
+                        else -> !busy
+                    },
+                    primaryText = when (step) {
+                        STEP_TERMS -> "继续"
+                        STEP_ACTIVATE -> if (busy) "正在核对粉丝列表…" else "激活并进入"
+                        else -> "开始使用"
+                    },
+                    onBack = { step -= 1 },
+                    onPrimary = {
+                        when (step) {
+                            STEP_TERMS -> {
+                                DemuActivation.recordAgreement(context)
+                                step = if (DemuActivation.isActivated(context)) STEP_DONE else STEP_ACTIVATE
                             }
-                            busy = true
-                            tip = ""
-                            scope.launch {
-                                val r = withContext(Dispatchers.IO) { DemuActivation.verify(ctx, who) }
-                                busy = false
-                                when (r.state) {
-                                    DemuActivation.FollowState.FOLLOWING -> {
-                                        DemuActivation.activate(ctx, r.name ?: who, r.uid)
-                                        DemuActivation.event(ctx, "activation_ok")
-                                        step = 3
-                                    }
-                                    DemuActivation.FollowState.NOT_FOLLOWING -> {
-                                        tip = r.message
-                                            ?: "没有在这个账号的粉丝里找到你，关注后再试一次。"
-                                        DemuActivation.event(ctx, "activation_denied")
-                                    }
-                                    DemuActivation.FollowState.UNKNOWN -> {
-                                        /* 网络/服务端异常：先放行，下次联网复核，别把用户挡死 */
-                                        DemuActivation.activate(ctx, who, null)
-                                        DemuActivation.markPending(ctx, who)
-                                        DemuActivation.event(ctx, "activation_pending")
-                                        step = 3
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(
-                        text = "稍后再说",
-                        onClick = {
-                            DemuActivation.event(ctx, "activation_skipped")
-                            step = 3
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                else -> TextButton(
-                    text = "开始使用",
-                    onClick = { finish() },
-                    modifier = Modifier.fillMaxWidth()
+                            STEP_ACTIVATE -> doActivate()
+                            STEP_DONE -> finish()
+                            else -> {}
+                        }
+                    },
                 )
             }
         }
     }
 }
 
-// ---------------------------------------------------------------- 内容数据
+// ---------------------------------------------------------------- 骨架组件
 
-private data class ObFeature(
-    val title: String,
-    val desc: String,
-)
-
-/** 功能清单（欢迎页大卡片；新增功能往这里加一项即可） */
-private val OB_FEATURES = listOf(
-    ObFeature(
-        "解锁时流转",
-        "解锁状态下被系统拦截的通知与来电，强制流转到其他设备"
-    ),
-    ObFeature(
-        "双开流转",
-        "分身应用通知独立流转，标题前缀可自定义"
-    ),
-    ObFeature(
-        "点击只开分身",
-        "点分身通知只拉起分身，不会连带把主应用拽起来"
-    ),
-    ObFeature(
-        "妙享直通免密",
-        "自动填入锁屏凭证完成验证，通过后自动关闭授权界面"
-    ),
-    ObFeature(
-        "短信持久化",
-        "流转短信存入消息页，可排序、搜索、删除；可选写入系统短信"
-    ),
-)
-
-/** 使用前需要（环境要求） */
-private val OB_REQUIREMENTS = listOf(
-    "已 Root 的设备（KernelSU / APatch / Magisk），并授予本应用超级用户权限",
-    "Xposed 框架：LSPosed 2.2+，或 Vector / JingMatrix 分支",
-    "小米澎湃 OS（HyperOS），并在系统设置中开启「互联互通 / 小米互联」",
-    "在 Xposed 管理器中启用 HyperFlow 并勾选 6 项作用域（App 内可一键复制）",
-    "一个已关注作者（酷安 @翰德姆）的酷安账号，用于激活",
-)
-
-// ---------------------------------------------------------------- 组件
-
+/** 顶部条：只留返回箭头。 */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        fontSize = 26.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MiuixTheme.colorScheme.onBackground
+private fun OnboardingHeader(onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = MiuixIcons.ChevronBackward,
+                contentDescription = "上一步",
+                tint = MiuixTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}
+
+/** 中间步骤统一布局：图标 + 标题 + 副标题，下面是可滚动卡片区。 */
+@Composable
+private fun StepPage(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.primary,
+            modifier = Modifier.size(64.dp),
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = MiuixTheme.textStyles.title1,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = subtitle,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 460.dp),
+        )
+        Spacer(Modifier.height(20.dp))
+        Column(Modifier.fillMaxWidth(), content = content)
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+/**
+ * 统一卡片壳。
+ *
+ * AMOLED 纯黑主题下 background 与 surface 都是纯黑，默认 Card 会完全看不见，
+ * 这里在该模式下改用略亮的中性色，保证卡片边界成立。
+ */
+@Composable
+private fun AppCard(
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val pureBlack = MiuixTheme.colorScheme.background.luminance() < 0.02f
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        colors = CardDefaults.defaultColors(
+            color = if (pureBlack) Color(0xFF1C1C1E) else MiuixTheme.colorScheme.surface,
+        ),
+        content = content,
     )
 }
 
-/** 欢迎页功能大卡片 */
+/** 分节标题（提权项目同款：13sp Medium，左缩进 4dp）。 */
 @Composable
-private fun FeatureCard(f: ObFeature) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        color = MiuixTheme.colorScheme.onBackgroundVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp),
+    )
+}
+
+/** 底部操作区：「上一步 / 继续」两枚等宽按钮，48dp 高。 */
+@Composable
+private fun OnboardingControls(
+    primaryEnabled: Boolean,
+    primaryText: String,
+    onBack: () -> Unit,
+    onPrimary: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp)
+            .padding(top = 16.dp, bottom = 34.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Button(
+                onClick = onBack,
+                modifier = Modifier.weight(1f),
+                minHeight = 48.dp,
+            ) {
+                Text("上一步")
+            }
+            Button(
+                onClick = onPrimary,
+                enabled = primaryEnabled,
+                colors = ButtonDefaults.buttonColorsPrimary(),
+                modifier = Modifier.weight(1f),
+                minHeight = 48.dp,
+            ) {
+                Text(primaryText)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 各步骤
+
+/**
+ * 欢迎页：纯色底，图标在上、应用名在下，底部一颗主色胶囊按钮。没有渐变、没有流光。
+ */
+@Composable
+private fun WelcomePage(onContinue: () -> Unit) {
+    val icon = rememberAppIcon()
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (icon != null) {
+                Image(
+                    bitmap = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(96.dp),
+                )
+            }
+            Spacer(Modifier.height(22.dp))
             Text(
-                f.title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onBackground
+                text = "HyperFlow",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onBackground,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
-                f.desc,
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                text = "澎湃 OS 互联通知流转增强",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        Button(
+            onClick = onContinue,
+            colors = ButtonDefaults.buttonColorsPrimary(),
+            cornerRadius = 25.dp,
+            minHeight = 50.dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 48.dp)
+                .fillMaxWidth(),
+        ) {
+            Text("开始使用")
+        }
+    }
+}
+
+/** 条款与声明：三段说明，跟 Demu 互联同构。 */
+@Composable
+private fun TermsPanel() {
+    AppCard {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Text(
+                text = "会上传什么",
+                style = MiuixTheme.textStyles.subtitle,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "激活时上传你填写的酷安昵称或 UID；激活后上传机型、系统与模块版本、匿名设备 ID、" +
+                        "激活与活跃时间，用于激活校验、机型适配与问题定位。",
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "数据怎么走",
+                style = MiuixTheme.textStyles.subtitle,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "上传到作者自建服务 demu.handemu.com（部署在境内），只用于核对粉丝身份和统计兼容性，" +
+                        "不用于广告、用户画像，也不向任何第三方出售或共享。",
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "不会碰什么",
+                style = MiuixTheme.textStyles.subtitle,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "通知正文、短信正文、通讯录、通话记录、位置、相册、文件、剪贴板、锁屏密码、IMEI、手机号，一律不收集。" +
+                        "通知与短信的流转只在你自己的小米账号设备之间由系统完成，本模块不中转、不留存。",
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     }
 }
 
-/** 协议页条目卡片：标题 + 若干条 */
+/** 同意行：Miuix Checkbox + 文案，整行可点。 */
 @Composable
-private fun BulletCard(title: String, items: List<String>) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onBackground
-            )
-            Spacer(Modifier.height(8.dp))
-            items.forEach { line ->
-                Row(Modifier.padding(bottom = 6.dp)) {
-                    Box(
-                        Modifier
-                            .padding(top = 7.dp)
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.3f))
-                    )
-                    Spacer(Modifier.width(8.dp))
+private fun AgreementRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) }
+            .padding(horizontal = 6.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            state = if (checked) ToggleableState.On else ToggleableState.Off,
+            onClick = { onCheckedChange(!checked) },
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = "我已阅读并同意上述说明",
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/**
+ * 激活步骤：表单结构照搬 Demu 提权的激活页。
+ * 注意这里不用 [StepPage] 的居中图标标题 —— 提权那边就是一张分节表单。
+ */
+@Composable
+private fun ActivationPage(
+    nick: String,
+    onNick: (String) -> Unit,
+    consent: Boolean,
+    onConsent: (Boolean) -> Unit,
+    showUidHelp: Boolean,
+    onToggleUidHelp: () -> Unit,
+    message: String,
+    onOpenAgreement: () -> Unit,
+    onOpenAuthor: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+    ) {
+        SectionLabel("本机信息")
+        DeviceCard(context)
+        Spacer(Modifier.height(12.dp))
+
+        SectionLabel("为什么要求激活")
+        AppCard {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
+                Text(
+                    text = "本模块会改动系统的互联行为，并需要在后台读取通知以决定是否流转，" +
+                            "属于需要为设备负责的工具。要求先激活，是希望它落到真正要用、也清楚它在做什么的人手里，" +
+                            "同时挡掉批量转发、代激活和倒卖。",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "激活即表示你已阅读并同意下方的《用户协议与隐私政策》：使用风险由你自行承担，" +
+                            "作者不对使用后果负责。",
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    text = "查看《用户协议与隐私政策》",
+                    fontSize = 14.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .clickable { onOpenAgreement() },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SectionLabel("激活规则（请务必看清）")
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.errorContainer),
+        ) {
+            Column(
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "激活与账号绑定",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "① 激活与填写的酷安账号绑定，仅限本人使用，不可转借、代激活或转卖。",
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                )
+                Text(
+                    text = "② 不要用他人的酷安账号激活。激活记录可回溯到账号，查实后取消资格。",
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                )
+                Text(
+                    text = "③ 激活后不要取消关注。例行核对发现已取关，激活资格会被撤销，模块随即无法继续使用。",
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SectionLabel("作者")
+        AppCard {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("翰德姆", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text(
-                        line,
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                        "酷安 UID 4112338 · 关注之后才能通过校验",
+                        fontSize = 12.5.sp,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
                     )
+                }
+                Spacer(Modifier.size(12.dp))
+                TextButton(
+                    text = "去关注",
+                    onClick = onOpenAuthor,
+                    minWidth = 72.dp,
+                    minHeight = 32.dp,
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        SectionLabel("您的酷安昵称或 UID")
+        TextField(
+            value = nick,
+            onValueChange = onNick,
+            modifier = Modifier.fillMaxWidth(),
+            label = "推荐填 UID",
+            useLabelAsPlaceholder = true,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        )
+        Text(
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            text = "校验次数有限，超限请稍后再试。提交前请确认昵称或 UID 填写无误。",
+            fontSize = 12.5.sp,
+            color = MiuixTheme.colorScheme.onBackgroundVariant,
+        )
+        Text(
+            modifier = Modifier
+                .padding(start = 4.dp, top = 10.dp)
+                .clickable { onToggleUidHelp() },
+            text = if (showUidHelp) "怎么找 UID？（点这里收起）" else "不知道 UID 在哪？点这里",
+            fontSize = 13.sp,
+            color = MiuixTheme.colorScheme.primary,
+        )
+        if (showUidHelp) {
+            Column(
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("1. 打开酷安，点右下角「我的」。", fontSize = 12.5.sp)
+                Text("2. 点自己的头像，进个人主页。", fontSize = 12.5.sp)
+                Text("3. 右上角「···」→「关于」或「资料」，里面写着 UID，7~8 位数字。", fontSize = 12.5.sp)
+                Text(
+                    "另一种：分享自己的主页，链接 /u/ 后面那串数字就是 UID。",
+                    fontSize = 12.5.sp,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        SectionLabel("授权与隐私")
+        AppCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    state = if (consent) ToggleableState.On else ToggleableState.Off,
+                    onClick = { onConsent(!consent) },
+                )
+                Spacer(Modifier.size(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "您已阅读并同意《用户协议与隐私政策》",
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        modifier = Modifier.clickable { onOpenAgreement() },
+                    )
+                }
+            }
+        }
+
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = message,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = MiuixTheme.colorScheme.error,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** 本机信息卡：两列排版，跟提权项目的设备卡一致。 */
+@Composable
+private fun DeviceCard(context: android.content.Context) {
+    val os = remember { HfSystemInfo.osVersion(context) ?: "未知" }
+    val items = remember {
+        listOf(
+            "系统" to os,
+            "Android" to "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
+            "安全补丁" to android.os.Build.VERSION.SECURITY_PATCH.orEmpty().ifEmpty { "未知" },
+            "架构" to (android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "未知"),
+        )
+    }
+    AppCard {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
+            Text(
+                text = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "${android.os.Build.DEVICE} · v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+            items.chunked(2).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    row.forEach { (label, value) ->
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = label,
+                                fontSize = 11.sp,
+                                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            )
+                            Text(
+                                text = value,
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
     }
 }
 
-/** 拉起酷安打开作者主页；没有酷安就用浏览器。 */
-private fun openAuthor(ctx: Context) {
-    val url = DemuActivation.AUTHOR_COOLAPK
-    val toCoolapk = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-        setPackage("com.coolapk.market")
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    val ok = runCatching { ctx.startActivity(toCoolapk) }.isSuccess
-    if (!ok) {
-        runCatching {
-            ctx.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+/** 完成页：应用图标 + 标题 + 一句说明，居中。 */
+@Composable
+private fun CenteredFinish() {
+    val icon = rememberAppIcon()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Image(
+                bitmap = icon,
+                contentDescription = null,
+                modifier = Modifier.size(88.dp),
             )
         }
+        Spacer(Modifier.height(22.dp))
+        Text(
+            text = "准备完成",
+            style = MiuixTheme.textStyles.title1,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "别忘了在 LSPosed / Vector 里启用 HyperFlow 并勾选作用域，然后重启手机。" +
+                    "首页检测全绿就说明装好了。",
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * 运行时读取应用图标画到位图。
+ *
+ * 不能直接 painterResource：Android 8+ 的自适应图标是 XML，Compose 解析不了。
+ */
+@Composable
+private fun rememberAppIcon(): ImageBitmap? {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val px = with(density) { 128.dp.roundToPx() }
+    return remember(px) {
+        val drawable = runCatching { context.getDrawable(R.drawable.ic_launcher_new) }.getOrNull()
+            ?: runCatching { context.applicationInfo.loadIcon(context.packageManager) }.getOrNull()
+            ?: return@remember null
+        runCatching {
+            val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, px, px)
+            drawable.draw(canvas)
+            bitmap.asImageBitmap()
+        }.getOrNull()
     }
 }
