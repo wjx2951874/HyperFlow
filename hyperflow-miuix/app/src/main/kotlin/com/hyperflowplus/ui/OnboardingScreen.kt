@@ -189,15 +189,19 @@ fun OnboardingScreen(state: HFState) {
                     STEP_TERMS -> StepPage(
                         icon = MiuixIcons.Lock,
                         title = "条款与声明",
-                        subtitle = "请先阅读以下说明，同意后继续",
+                        subtitle = "读完协议，同意后继续",
                     ) {
-                        TermsPanel()
-                        Spacer(Modifier.height(12.dp))
-                        AgreementRow(
-                            checked = termsChecked,
-                            onCheckedChange = { termsChecked = it },
-                            onOpenAgreement = { showAgreement = true },
-                        )
+                        /* 这页不再自述上传什么、发到哪、不碰什么：那些都在协议正文里，
+                         * 引导页重复一遍就成了两套说法。这里只做一件事——把协议递到他手上、让他勾同意 */
+                        AppCard {
+                            Column(Modifier.padding(vertical = 6.dp)) {
+                                AgreementRow(
+                                    checked = termsChecked,
+                                    onCheckedChange = { termsChecked = it },
+                                    onOpenAgreement = { showAgreement = true },
+                                )
+                            }
+                        }
                     }
 
                     STEP_ACTIVATE -> ActivationPage(
@@ -459,50 +463,6 @@ private fun WelcomePage(onContinue: () -> Unit) {
                 .fillMaxWidth(),
         ) {
             Text("开始使用")
-        }
-    }
-}
-
-/** 条款与声明：三段说明，跟 Demu 互联同构。 */
-@Composable
-private fun TermsPanel() {
-    AppCard {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
-            Text(
-                text = "会上传什么",
-                style = MiuixTheme.textStyles.subtitle,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "激活时传你填的酷安昵称或 UID。激活后传机型、系统版本、模块版本、匿名设备 ID，" +
-                        "以及激活和最后活跃的时间。",
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "传到哪",
-                style = MiuixTheme.textStyles.subtitle,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "都在作者自己的服务器 demu.handemu.com 上，用来核对酷安粉丝身份、看各机型跑起来有没有问题、" +
-                        "定位你反馈的故障。",
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "不会碰什么",
-                style = MiuixTheme.textStyles.subtitle,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "通知正文、短信正文、通讯录、通话记录、位置、相册、文件、剪贴板、锁屏密码、IMEI、手机号，一律不收集。" +
-                        "通知和短信的流转是系统在你自己小米账号下的设备之间完成的，本模块不中转也不留存。",
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
         }
     }
 }
