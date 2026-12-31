@@ -179,7 +179,7 @@ echo ==END""") }.getOrNull()
                 .filter { it.isNotEmpty() && it.contains(".") && !it.startsWith("#") && !it.startsWith("--") }
                 .distinct()
             // 一条都没读到 = 无法判断（可能无 sqlite3、路径都不一样），保留快照不动，避免误判成"全取消"
-            ModuleFrameworkState.refreshScopeFromShell(liveScopes, liveScopes.isNotEmpty())
+            com.hyperflowplus.ModuleFrameworkState.refreshScopeFromShell(liveScopes, liveScopes.isNotEmpty())
             // 框架活跃 = daemon 存活，或模块已被注入 milink/system_server（maps 命中必然框架在跑）
             val lspInstalled = lspdAlive || mlLoaded || sysLoaded
             // 模块已启用 = 框架在跑 且 有运行时注入证据（milink 或 system_server 真实注入）
