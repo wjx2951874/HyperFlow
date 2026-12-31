@@ -855,6 +855,7 @@ private fun DevInfoRow(
     }
 }
 
+@Composable
 private fun StatusBadge(ok: Boolean, size: androidx.compose.ui.unit.Dp = 20.dp) {
     Icon(
         imageVector = if (ok) Icons.Rounded.CheckCircleOutline else Icons.Rounded.ErrorOutline,
