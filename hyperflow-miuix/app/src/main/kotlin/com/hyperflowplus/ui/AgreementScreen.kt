@@ -2,6 +2,7 @@ package com.hyperflowplus.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,8 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 /**
  * 用户协议与隐私政策 · 全文页。
@@ -44,6 +47,11 @@ fun AgreementScreen(
 ) {
     BackHandler { onBack() }
 
+    /* 与引导页一致：文档页用标准 Miuix 配色，不吃 App 的 AMOLED 纯黑自定义色，
+     * 否则顶栏、卡片都会和纯黑背景糊成一片 */
+    MiuixTheme(
+        colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
+    ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -119,5 +127,6 @@ fun AgreementScreen(
             )
             Spacer(Modifier.height(28.dp))
         }
+    }
     }
 }
