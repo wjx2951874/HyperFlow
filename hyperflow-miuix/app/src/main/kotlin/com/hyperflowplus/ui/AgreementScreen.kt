@@ -2,7 +2,6 @@ package com.hyperflowplus.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,12 +18,11 @@ import androidx.compose.ui.unit.sp
 import com.hyperflowplus.demu.AgreementDoc
 import com.hyperflowplus.demu.HyperFlowAgreement
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.darkColorScheme
-import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 /**
  * 用户协议与隐私政策 · 全文页。
@@ -47,11 +45,7 @@ fun AgreementScreen(
 ) {
     BackHandler { onBack() }
 
-    /* 与引导页一致：文档页用标准 Miuix 配色，不吃 App 的 AMOLED 纯黑自定义色，
-     * 否则顶栏、卡片都会和纯黑背景糊成一片 */
-    MiuixTheme(
-        colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
-    ) {
+    /* 背景跟随 App 主题（AMOLED 即纯黑），卡片靠主题色阶区分层次 */
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -90,7 +84,12 @@ fun AgreementScreen(
             Spacer(Modifier.height(18.dp))
 
             /* 全文一张卡，章与章之间靠留白分节 */
-            Card(Modifier.fillMaxWidth()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.defaultColors(
+                    color = MiuixTheme.colorScheme.surfaceContainerHighest,
+                ),
+            ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
                     doc.sections.forEachIndexed { index, section ->
                         if (index > 0) Spacer(Modifier.height(22.dp))
@@ -127,6 +126,5 @@ fun AgreementScreen(
             )
             Spacer(Modifier.height(28.dp))
         }
-    }
     }
 }

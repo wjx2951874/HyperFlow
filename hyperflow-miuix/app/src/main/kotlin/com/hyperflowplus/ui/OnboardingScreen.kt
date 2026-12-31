@@ -3,7 +3,6 @@ package com.hyperflowplus.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -74,8 +73,6 @@ import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.Lock
 import top.yukonga.miuix.kmp.icon.extended.Unlock
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.darkColorScheme
-import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 /**
  * 首次启动引导，四步：
@@ -173,11 +170,7 @@ fun OnboardingScreen(state: HFState) {
         }
     }
 
-    /* 引导页独立于 App 的自定义配色（AMOLED 纯黑等），照提权项目的 ActivationScreen
-     * 自己套一层标准 Miuix 配色，保证浅色/深色下卡片层次都正常 */
-    MiuixTheme(
-        colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
-    ) {
+    /* 背景跟随 App 主题：开了 AMOLED 就是纯黑，不再套标准配色（那会把背景变成深灰） */
     Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (step != STEP_WELCOME) {
@@ -257,7 +250,6 @@ fun OnboardingScreen(state: HFState) {
             }
         }
     }
-    }
 }
 
 // ---------------------------------------------------------------- 骨架组件
@@ -334,10 +326,14 @@ private fun AppCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    /* 卡片一律用主题默认色：自己造色（之前的 1C1C1E 硬编码）会跟主题色阶脱节，看起来发脏 */
+    /* 卡片用主题自带的最高容器色阶：纯黑背景下 surface 与 background 同色会消失，
+     * 这个色阶由主题定义（AMOLED 下即 1C1C1E），不是手写色值 */
     Card(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
+        colors = CardDefaults.defaultColors(
+            color = MiuixTheme.colorScheme.surfaceContainerHighest,
+        ),
         content = content,
     )
 }
