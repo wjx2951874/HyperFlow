@@ -51,7 +51,7 @@ public final class Config {
     public static String[] updateJsonUrlsBeta() {
         String t = "?t=" + System.currentTimeMillis();
         String cos = COS_BASE + "/update-beta.json" + t;
-        String raw = "https://raw.githubusercontent.com/wjx2951874/HyperFlow/beta/update.json" + t;
+        String raw = "https://raw.githubusercontent.com/wjx2951874/HyperFlow/beta/update-beta.json" + t;
         return new String[]{
                 cos,
                 "https://ghproxy.net/" + raw,
