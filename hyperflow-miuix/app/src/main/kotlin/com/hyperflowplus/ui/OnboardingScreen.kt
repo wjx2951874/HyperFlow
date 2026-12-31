@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -194,16 +196,7 @@ fun OnboardingScreen(state: HFState) {
                         AgreementRow(
                             checked = termsChecked,
                             onCheckedChange = { termsChecked = it },
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        /* 入口做成行内蓝色文字，而不是一整条大按钮 */
-                        Text(
-                            text = "查看完整《用户协议与隐私政策》",
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(start = 6.dp, top = 8.dp)
-                                .clickable { showAgreement = true },
+                            onOpenAgreement = { showAgreement = true },
                         )
                     }
 
@@ -481,20 +474,20 @@ private fun TermsPanel() {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "激活时上传你填写的酷安昵称或 UID；激活后上传机型、系统与模块版本、匿名设备 ID、" +
-                        "激活与活跃时间，用于激活校验、机型适配与问题定位。",
+                text = "激活时传你填的酷安昵称或 UID。激活后传机型、系统版本、模块版本、匿名设备 ID，" +
+                        "以及激活和最后活跃的时间。",
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "数据怎么走",
+                text = "传到哪",
                 style = MiuixTheme.textStyles.subtitle,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "上传到作者自建服务 demu.handemu.com（部署在境内），只用于核对粉丝身份和统计兼容性，" +
-                        "不用于广告、用户画像，也不向任何第三方出售或共享。",
+                text = "都在作者自己的服务器 demu.handemu.com 上，用来核对酷安粉丝身份、看各机型跑起来有没有问题、" +
+                        "定位你反馈的故障。",
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -506,7 +499,7 @@ private fun TermsPanel() {
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "通知正文、短信正文、通讯录、通话记录、位置、相册、文件、剪贴板、锁屏密码、IMEI、手机号，一律不收集。" +
-                        "通知与短信的流转只在你自己的小米账号设备之间由系统完成，本模块不中转、不留存。",
+                        "通知和短信的流转是系统在你自己小米账号下的设备之间完成的，本模块不中转也不留存。",
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -514,9 +507,14 @@ private fun TermsPanel() {
     }
 }
 
-/** 同意行：Miuix Checkbox + 文案，整行可点。 */
+/** 同意行：Miuix Checkbox + 一句完整文案，整行可点；协议名做成句中的蓝色可点片段。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AgreementRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun AgreementRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onOpenAgreement: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -530,11 +528,25 @@ private fun AgreementRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
             onClick = { onCheckedChange(!checked) },
         )
         Spacer(Modifier.width(12.dp))
-        Text(
-            text = "我已阅读并同意上述说明",
-            style = MiuixTheme.textStyles.body1,
-            color = MiuixTheme.colorScheme.onSurface,
-        )
+        /* 协议入口不再单占一行：并进这句话里，蓝色片段自己可点，其余部分点哪都是勾选 */
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "我已阅读并同意",
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "《用户协议与隐私政策》",
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { onOpenAgreement() },
+            )
+        }
     }
 }
 

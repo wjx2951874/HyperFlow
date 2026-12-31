@@ -48,8 +48,10 @@ fun AgreementScreen(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
+            /* 顶栏不再写「用户协议」：正文第一行就是完整标题，再挂一个短标题等于同一句话说两遍，
+             * 而且 Miuix 顶栏是粗体大字，压在正文上很突兀。这里只留返回键。 */
             TopAppBar(
-                title = "用户协议",
+                title = "",
                 color = MiuixTheme.colorScheme.surface,
                 titleColor = MiuixTheme.colorScheme.onSurface,
                 navigationIcon = { MiuixBackButton(onClick = onBack) }
