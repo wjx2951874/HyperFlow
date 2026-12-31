@@ -118,6 +118,11 @@ echo ==P_MILINK;
 cat /data/user/0/com.milink.service/files/hf_loaded 2>/dev/null
 echo ==P_TS;
 cat /data/user/0/com.xiaomi.trustservice/files/hf_loaded 2>/dev/null
+echo ==SCOPE_F;
+for sc in /data/adb/lspd/config/scope/com.hyperflowplus /data/adb/modules/lsposed/config/scope/com.hyperflowplus /data/adb/modules/zygisk_lsposed/config/scope/com.hyperflowplus; do [ -f "${'$'}sc" ] && cat "${'$'}sc" 2>/dev/null; done
+echo ==SCOPE_DB;
+if command -v sqlite3 >/dev/null 2>&1; then for db in /data/adb/lspd/config/modules_config.db /data/adb/modules/lsposed/config/modules_config.db /data/adb/modules/zygisk_lsposed/config/modules_config.db; do [ -f "${'$'}db" ] && sqlite3 "${'$'}db" "SELECT s.app_pkg_name FROM modules m JOIN scope s ON s.mid=m.mid WHERE m.module_pkg_name='com.hyperflowplus';" 2>/dev/null; done; fi
+echo ==SCOPE_E;
 echo ==MAPS;
 APP_PID=$(pidof com.hyperflowplus 2>/dev/null | tr ' ' '\n')
 SYSPID=$(pidof system_server 2>/dev/null | tr ' ' '\n')
@@ -153,15 +158,28 @@ echo ==END""") }.getOrNull()
             val adbProbe = out?.substringAfter("==P_ADB")?.substringBefore("==P_MILINK")?.trim()?.toLongOrNull()
             val milinkProbe = out?.substringAfter("==P_MILINK")?.substringBefore("==P_TS")?.trim()?.toLongOrNull()
             val tsProbe = out?.substringAfter("==P_TS")?.substringBefore("==MAPS")?.trim()?.toLongOrNull()
-            // V0.6.16.3：不再读取 LSP 作用域参数 —— LSP 状态以 libxposed service 绑定快照为准
-            // （启动时注入证据最真实），作用域变化靠"重新检测=强停重启"刷新，shell 读 scope 文件
-            // 存在多路径/格式差异误报，且"取消勾选后进程内旧快照仍绿"只能重启根治。
+            // V0.6.16.3 原本不读作用域参数，理由是 shell 读 scope 有多路径/格式差异。
+            // V1.2.0 改为"读得到就用以校正快照，读不到就不动"：多路径已全列、db 兜底，
+            // 空结果不覆盖快照，因此不会因为路径不匹配产生误报。
             // 系统框架（system_server 注入）：maps 实时证据优先，探针 48h 内命中兜底
             val androidInjected = sysLoaded || fresh(adbProbe)
             // 小米互联（milink 进程注入）：maps 实时证据优先，探针 48h 内命中兜底
             val milinkInjected = mlLoaded || fresh(milinkProbe)
             // 信任服务（trustservice 进程注入，妙享直通需要）：maps 实时证据优先，探针 48h 内命中兜底
             val trustInjected = tsLoaded || fresh(tsProbe)
+            // V1.2.0：作用域快照实时刷新。
+            // service.scope 只在 App 启动绑定那一刻取值，用户在 LSPosed 里新勾一项后，
+            // 不重启 App 就永远看不到（refreshScopeFromShell 之前只有定义、没有调用点，
+            // 灰度用户"勾上了但 App 仍显示未通过"就是这条链路断的）。
+            // 这里读真实配置（scope 文件优先，新版 LSPosed 用 modules_config.db 兜底）刷进快照。
+            val scopeFileSeg = out?.substringAfter("==SCOPE_F")?.substringBefore("==SCOPE_DB") ?: ""
+            val scopeDbSeg = out?.substringAfter("==SCOPE_DB")?.substringBefore("==SCOPE_E") ?: ""
+            val liveScopes = (scopeFileSeg.lines() + scopeDbSeg.lines())
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && it.contains(".") && !it.startsWith("#") && !it.startsWith("--") }
+                .distinct()
+            // 一条都没读到 = 无法判断（可能无 sqlite3、路径都不一样），保留快照不动，避免误判成"全取消"
+            ModuleFrameworkState.refreshScopeFromShell(liveScopes, liveScopes.isNotEmpty())
             // 框架活跃 = daemon 存活，或模块已被注入 milink/system_server（maps 命中必然框架在跑）
             val lspInstalled = lspdAlive || mlLoaded || sysLoaded
             // 模块已启用 = 框架在跑 且 有运行时注入证据（milink 或 system_server 真实注入）
