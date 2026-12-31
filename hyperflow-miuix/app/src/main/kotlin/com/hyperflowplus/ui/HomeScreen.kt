@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -375,8 +376,7 @@ echo ==END""") }.getOrNull()
                 iconColor = Color(0xFFD13636),
                 bgIcon = Icons.Rounded.ErrorOutline,
                 title = "未获取到 Root 权限",
-                desc = "点击查看情况",
-                extra = "0/3 项通过",
+                desc = "0/3 项通过 · 点击查看情况",
                 onClick = { showRootDetail = true }
             )
             if (showRootDetail) {
@@ -453,8 +453,7 @@ echo ==END""") }.getOrNull()
                 iconColor = Color(0xFF36D167),
                 bgIcon = Icons.Rounded.CheckCircleOutline,
                 title = "环境已就绪",
-                desc = "点击查看情况",
-                extra = "$passed/3 项通过",
+                desc = "$passed/3 项通过 · 点击查看检测详情",
                 onClick = { showEnvDetail = true }
             )
             if (showEnvDetail) {
@@ -517,8 +516,9 @@ echo ==END""") }.getOrNull()
                 iconColor = CYellow,
                 bgIcon = Icons.Rounded.ErrorOutline,
                 title = "部分环境未就绪",
-                desc = "点击查看情况",
-                extra = "$passed/3 项通过",
+                desc = if (missingScopeText.isNotEmpty() && lspModuleState != 3 && rootEnvOk)
+                    "还没勾：$missingScopeText"
+                else "$passed/3 项通过 · 点击查看情况",
                 onClick = { showMore = true }
             )
             // 查看更多弹窗：逐项红标未成功项，右侧"去解决"
@@ -695,7 +695,7 @@ echo ==END""") }.getOrNull()
         // v0.5.13：按用户要求精简 —— 只留 机型 / 系统（OS 版本）/ Android / 内核 / 应用版本，
         // 纯文字左对齐（无图标）；OS 版本与 Android 版本拆成独立两行
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
                 DevInfoRow("机型",
                     if (modelCode.isNotEmpty()) "$modelName（$modelCode）" else modelName)
                 DevInfoRow("系统",
@@ -808,7 +808,7 @@ private fun DevInfoRow(
     expandable: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -822,34 +822,39 @@ private fun DevInfoRow(
                     onTap?.invoke()
                 } else Modifier
             )
-            .padding(bottom = bottomPadding),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 title,
-                fontSize = MiuixTheme.textStyles.headline1.fontSize,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onBackground
+                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.9f),
+                modifier = Modifier.width(88.dp)
             )
             Text(
                 content,
-                fontSize = MiuixTheme.textStyles.body2.fontSize,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                fontSize = 14.sp,
+                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                 maxLines = if (expanded) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp)
+                modifier = Modifier.weight(1f)
+            )
+        }
+        // 行间浅分割线（最后一行不画）：让整块看起来更"厚"，也把行与行分开
+        if (bottomPadding != 0.dp) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.06f))
             )
         }
     }
 }
 
-/**
- * 环境状态图标（v0.5.13）：InstallerX / 第三方 KSU 工具共享的 Google Material Rounded
- * 圆环家族 —— 通过 = 绿色圆环对勾（CheckCircleOutline），未通过 = 红色圆环叹号（ErrorOutline）。
- * 全部来自 androidx.compose.material:material-icons-extended（Google 官方开源，Apache-2.0），未自绘。
- */
-@Composable
 private fun StatusBadge(ok: Boolean, size: androidx.compose.ui.unit.Dp = 20.dp) {
     Icon(
         imageVector = if (ok) Icons.Rounded.CheckCircleOutline else Icons.Rounded.ErrorOutline,
@@ -921,7 +926,6 @@ private fun HomeStatusCard(
     bgIcon: ImageVector,
     title: String,
     desc: String,
-    extra: String,
     onClick: () -> Unit
 ) {
     val textContentColor = if (containerColor.luminance() < 0.5f) Color(0xFFFAFAFA) else Color(0xFF1A1A1A)
@@ -932,45 +936,34 @@ private fun HomeStatusCard(
         pressFeedbackType = PressFeedbackType.Tilt,
         showIndication = true
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            // 背景大图标（右下角，InstallerX offset(50.dp, 38.dp) 同款）
-            Box(
+        // V0.7：骨架照 Demu 录屏项目 StatusCard —— 卡片压到 110dp 高度内，
+        // 大图标缩到 110dp 只从右下角"压印"出来一部分，标题/副标题两行靠上，
+        // 右侧留 96dp 避开图标，整体矮而饱满（原先 170dp 图标 + 36dp 空隙 + 第三行显得空）
+        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp)) {
+            Icon(
                 modifier = Modifier
-                    .matchParentSize()
-                    .offset(x = 50.dp, y = 38.dp),
-                contentAlignment = Alignment.BottomEnd
-            ) {
-                Icon(
-                    modifier = Modifier.size(170.dp),
-                    imageVector = bgIcon,
-                    tint = iconColor.copy(alpha = 0.8f),
-                    contentDescription = null
-                )
-            }
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 27.dp, y = 31.dp)
+                    .size(110.dp),
+                imageVector = bgIcon,
+                tint = iconColor.copy(alpha = 0.85f),
+                contentDescription = null
+            )
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(all = 16.dp)
+                modifier = Modifier.padding(start = 18.dp, top = 16.dp, end = 104.dp, bottom = 16.dp),
             ) {
                 Text(
                     title,
-                    fontSize = 20.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = textContentColor
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     desc,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = textContentColor.copy(alpha = 0.8f)
-                )
-                Spacer(Modifier.height(36.dp))
-                Text(
-                    extra,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = textContentColor.copy(alpha = 0.8f)
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = textContentColor.copy(alpha = 0.75f)
                 )
             }
         }
