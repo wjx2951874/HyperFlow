@@ -16,6 +16,8 @@ const PRODUCT_NAME = {
   hyperisland: '录屏项目',
   demusteps: 'DemuSteps',
   demuconnect: 'DemuConnect',
+  slim: 'Demu轻册',
+  elevate: 'Demu提权',
 };
 
 const SESSION_DAYS = 7;
@@ -41,7 +43,7 @@ export default {
     if (path === '/api/auth/login' && req.method === 'POST') return login(req, env);
     if (path === '/api/auth/logout' && req.method === 'POST') return logout(req, env);
     if (path === '/api/auth/me') return withUser(req, env, (u) => json({ ok: true, user: pubUser(u) }));
-    // 密码统一在账户中心改，这里不提供
+    if (path === '/api/auth/password' && req.method === 'POST') return withUser(req, env, (u) => changePassword(req, env, u));
 
     // ---- 后台数据（需登录）
     if (path === '/api/admin/overview') return withUser(req, env, (u) => overview(env, url, u));
@@ -49,6 +51,7 @@ export default {
     if (path === '/api/admin/events') return withUser(req, env, (u) => events(env, url, u));
     if (path === '/api/admin/products') return withUser(req, env, (u) => products(env, u));
     if (path === '/api/admin/users') return withUser(req, env, (u) => endUsers(env, url, u));
+    if (path === '/api/admin/user') return withUser(req, env, (u) => userDetail(env, url, u));
     if (path === '/api/admin/fans') return withUser(req, env, (u) => fansList(env, url, u));
     if (path === '/api/admin/fans/refresh' && req.method === 'POST')
       return withUser(req, env, (u) => refreshFans(env, u));
@@ -302,6 +305,32 @@ async function login(req, env) {
   }, 200, { 'set-cookie': cookie });
 }
 
+/* 改密码：先拿旧密码去账户中心验一次拿 token，再用它调 change-password */
+async function changePassword(req, env, u) {
+  let b;
+  try { b = await req.json(); } catch { return json({ ok: false, error: '参数错误' }, 400); }
+  const oldPass = String(b.old || '');
+  const next = String(b.next || '');
+  if (!oldPass) return json({ ok: false, error: '请填当前密码' }, 400);
+  if (next.length < 6) return json({ ok: false, error: '新密码至少 6 位' }, 400);
+
+  const r = await demuAuth(env, u.username, oldPass);
+  if (r.error) return json({ ok: false, error: r.error }, 401);
+
+  const res = await env.AUTH.fetch('https://auth.internal/api/auth/change-password', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + r.token },
+    body: JSON.stringify({ oldPassword: oldPass, newPassword: next }),
+  });
+  const d = await res.json().catch(() => null);
+  if (!res.ok) return json({ ok: false, error: (d && d.detail) || '改密码失败' }, 400);
+  // 账户改密会让旧 token 失效，这里直接结束所有会话
+  await env.DB.prepare('DELETE FROM sessions WHERE demu_id = ?').bind(u.demu_id).run().catch(() => {});
+  return json({ ok: true }, 200, {
+    'set-cookie': 'hub_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0',
+  });
+}
+
 async function logout(req, env) {
   const token = cookieOf(req, 'hub_session');
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run().catch(() => {});
@@ -486,20 +515,37 @@ function scopeProducts(u) {
 
 async function products(env, u) {
   const r = await env.DB.prepare(
-    `SELECT product, COUNT(*) AS devices, MAX(last_seen) AS last_seen FROM devices GROUP BY product ORDER BY devices DESC`
+    `SELECT p.product AS product,
+            (SELECT COUNT(*) FROM events e WHERE e.product = p.product) AS events,
+            (SELECT COUNT(DISTINCT NULLIF(e.uid,'')) FROM events e WHERE e.product = p.product) AS users,
+            (SELECT COUNT(DISTINCT NULLIF(e.device_id,'')) FROM events e WHERE e.product = p.product) AS evdev,
+            (SELECT MAX(e.ts) FROM events e WHERE e.product = p.product) AS last_seen
+     FROM (SELECT product FROM events UNION SELECT product FROM devices) p
+     ORDER BY events DESC`
   ).all();
+  const d = await env.DB.prepare(
+    `SELECT product, COUNT(*) AS devices FROM devices GROUP BY product`
+  ).all();
+  const dm = {};
+  for (const x of d.results || []) dm[x.product] = x.devices;
   const allow = scopeProducts(u);
   const rows = (r.results || [])
     .filter((x) => !allow || allow.includes(x.product))
-    .map((x) => ({ ...x, label: PRODUCT_NAME[x.product] || x.product }));
+    .map((x) => ({
+      ...x,
+      devices: Math.max(Number(x.evdev) || 0, dm[x.product] || 0),
+      label: PRODUCT_NAME[x.product] || x.product,
+    }));
   return json({ ok: true, products: rows });
 }
 
 async function overview(env, url, u) {
   let p = url.searchParams.get('product') || '';
+  const range = url.searchParams.get('range') || 'all';
   const allow = scopeProducts(u);
   if (allow && !allow.includes(p)) p = allow[0] || '';
   const now = Date.now();
+  const from = range === 'today' ? now - DAY : range === '7d' ? now - 7 * DAY : range === '30d' ? now - 30 * DAY : 0;
   const where = p ? 'WHERE product = ?' : '';
   const args = p ? [p] : [];
 
@@ -511,6 +557,28 @@ async function overview(env, url, u) {
             SUM(CASE WHEN first_seen >= ? THEN 1 ELSE 0 END) AS new_7d
      FROM devices ${where}`
   ).bind(now - DAY, now - 7 * DAY, now - 30 * DAY, now - 7 * DAY, ...args).first();
+
+  // 事件口径：总量 / 覆盖设备 / 覆盖用户 / 今日事件 / 首末时间
+  const et = await env.DB.prepare(
+    `SELECT COUNT(*) AS events,
+            COUNT(DISTINCT NULLIF(device_id,'')) AS ev_devices,
+            COUNT(DISTINCT NULLIF(uid,'')) AS ev_users,
+            SUM(CASE WHEN ts >= ? THEN 1 ELSE 0 END) AS events_today,
+            MIN(NULLIF(ts,0)) AS first_ts,
+            MAX(NULLIF(ts,0)) AS last_ts
+     FROM events ${p ? 'WHERE product = ?' : ''}`
+  ).bind(now - DAY, ...args).first();
+
+  const merged = {
+    ...(totals || {}),
+    events: (et || {}).events || 0,
+    ev_devices: (et || {}).ev_devices || 0,
+    ev_users: (et || {}).ev_users || 0,
+    events_today: (et || {}).events_today || 0,
+    first_ts: (et || {}).first_ts || 0,
+    last_ts: (et || {}).last_ts || 0,
+    devices: Math.max(Number((totals || {}).devices) || 0, Number((et || {}).ev_devices) || 0),
+  };
 
   const models = await env.DB.prepare(
     `SELECT COALESCE(NULLIF(model,''),'未知机型') AS k, COUNT(*) AS c FROM devices ${where}
@@ -530,21 +598,23 @@ async function overview(env, url, u) {
   const daily = await env.DB.prepare(
     `SELECT strftime('%Y-%m-%d', ts/1000, 'unixepoch', '+8 hours') AS d, COUNT(DISTINCT device_id) AS c
      FROM events WHERE ts >= ? ${p ? 'AND product = ?' : ''}
-     GROUP BY d ORDER BY d DESC LIMIT 14`
-  ).bind(now - 14 * DAY, ...args).all();
+     GROUP BY d ORDER BY d DESC LIMIT 30`
+  ).bind(from, ...args).all();
 
   const evtypes = await env.DB.prepare(
     `SELECT event AS k, COUNT(*) AS c FROM events WHERE ts >= ? ${p ? 'AND product = ?' : ''}
-     GROUP BY k ORDER BY c DESC LIMIT 8`
-  ).bind(now - 7 * DAY, ...args).all();
+     GROUP BY k ORDER BY c DESC LIMIT 12`
+  ).bind(from, ...args).all();
 
-  // 产品横向对比（总览用）
+  // 产品横向对比（总览用，按事件数）
   const byProduct = await env.DB.prepare(
     `SELECT product,
-            COUNT(*) AS devices,
-            SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS active_today
-     FROM devices GROUP BY product ORDER BY devices DESC`
-  ).bind(now - DAY).all();
+            COUNT(*) AS events,
+            COUNT(DISTINCT NULLIF(device_id,'')) AS devices,
+            COUNT(DISTINCT NULLIF(uid,'')) AS users,
+            COUNT(*) AS total
+     FROM events GROUP BY product ORDER BY events DESC`
+  ).all();
   const allowAll = scopeProducts(u);
   const compare = (byProduct.results || [])
     .filter((x) => !allowAll || allowAll.includes(x.product))
@@ -553,7 +623,8 @@ async function overview(env, url, u) {
   return json({
     ok: true,
     product: p || 'all',
-    totals: totals || {},
+    range,
+    totals: merged,
     models: models.results || [],
     versions: versions.results || [],
     systems: systems.results || [],
@@ -605,29 +676,118 @@ async function events(env, url, u) {
 }
 
 /* 终端用户：按 uid/name 聚合（跨产品） */
+function evCond(url, allow, u) {
+  const cond = [];
+  const args = [];
+  const add = (sql, ...vs) => { cond.push(sql); args.push(...vs); };
+  if (allow && allow.length) { add(`product IN (${allow.map(() => '?').join(',')})`, ...allow); }
+  const p = url.searchParams.get('product');
+  if (p) { cond.push('product = ?'); args.push(p); }
+  const ev = url.searchParams.get('event');
+  if (ev) { cond.push('event = ?'); args.push(ev); }
+  const vn = url.searchParams.get('version');
+  if (vn) { cond.push('version_name = ?'); args.push(vn); }
+  const model = url.searchParams.get('model');
+  if (model) { cond.push('model = ?'); args.push(model); }
+  const dev = url.searchParams.get('device');
+  if (dev) { cond.push('device_id = ?'); args.push(dev); }
+  const from = Number(url.searchParams.get('from'));
+  if (from > 0) { cond.push('ts >= ?'); args.push(from); }
+  const to = Number(url.searchParams.get('to'));
+  if (to > 0) { cond.push('ts <= ?'); args.push(to); }
+  const q = (url.searchParams.get('q') || '').trim();
+  if (q) { cond.push('(raw LIKE ? OR event LIKE ? OR name LIKE ? OR uid LIKE ?)'); args.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`); }
+  return { cond, args };
+}
+
 async function endUsers(env, url, u) {
   const q = (url.searchParams.get('q') || '').trim();
   const allow = scopeProducts(u);
-  const cond = ["COALESCE(uid,name) IS NOT NULL", "COALESCE(uid,name) != ''"];
+  const prod = url.searchParams.get('product');
+  const since = Number(url.searchParams.get('since')) || 0;
+
+  const cond = ["COALESCE(NULLIF(products,''),'') != ''"];
   const args = [];
-  if (allow && allow.length) {
-    cond.push(`product IN (${allow.map(() => '?').join(',')})`);
-    args.push(...allow);
-  }
-  if (q) {
-    cond.push('(uid LIKE ? OR name LIKE ?)');
-    args.push(`%${q}%`, `%${q}%`);
-  }
-  const r = await env.DB.prepare(
-    `SELECT COALESCE(NULLIF(uid,''),name) AS key, MAX(uid) AS uid, MAX(name) AS name,
-            GROUP_CONCAT(DISTINCT product) AS products,
-            COUNT(DISTINCT device_id) AS devices,
-            MAX(last_seen) AS last_seen,
-            SUM(events_count) AS events
-     FROM devices WHERE ${cond.join(' AND ')}
-     GROUP BY key ORDER BY last_seen DESC LIMIT 200`
-  ).bind(...args).all();
-  return json({ ok: true, users: r.results || [] });
+  const base = ["COALESCE(uid,name) IS NOT NULL", "COALESCE(uid,name) != ''"];
+  return (async () => {
+    const c = [...base];
+    const a = [];
+    if (prod) { c.push('product = ?'); a.push(prod); }
+    else if (allow && allow.length) { c.push(`product IN (${allow.map(() => '?').join(',')})`); a.push(...allow); }
+    if (q) { c.push('(uid LIKE ? OR name LIKE ?)'); a.push(`%${q}%`, `%${q}%`); }
+    const r = await env.DB.prepare(
+      `SELECT COALESCE(NULLIF(uid,''),name) AS key, MAX(uid) AS uid, MAX(name) AS name,
+              GROUP_CONCAT(DISTINCT product) AS products,
+              COUNT(DISTINCT device_id) AS devices,
+              MAX(last_seen) AS last_seen,
+              SUM(events_count) AS events
+       FROM devices WHERE ${c.join(' AND ')}
+       GROUP BY key ORDER BY last_seen DESC LIMIT 200`
+    ).bind(...a).all();
+    return json({ ok: true, users: r.results || [] });
+  })();
+}
+
+/* 单个用户：用过哪些产品、各产品日志、设备清单，带多条件筛选 */
+async function userDetail(env, url, u) {
+  const key = (url.searchParams.get('key') || '').trim();
+  if (!key) return json({ ok: false, error: '缺少用户标识' }, 400);
+  const allow = scopeProducts(u);
+
+  // 这个用户的设备
+  const dels = await env.DB.prepare(
+    `SELECT product,device_id,first_seen,last_seen,model,os_version,version_name,events_count
+     FROM devices WHERE uid = ? OR name = ? ORDER BY last_seen DESC LIMIT 60`
+  ).bind(key, key).all();
+  const devIds = (dels.results || []).map((x) => x.device_id);
+
+  // 各产品用量
+  const per = await env.DB.prepare(
+    `SELECT product, COUNT(*) AS n, MIN(ts) AS first_at, MAX(ts) AS last_at
+     FROM events WHERE (uid = ? OR name = ?) GROUP BY product ORDER BY n DESC`
+  ).bind(key, key).all();
+
+  // 事件筛选（默认只筛这个用户）
+  const { cond, args } = evCond(url, allow, u);
+  cond.unshift('(uid = ? OR name = ?)');
+  args.unshift(key, key);
+  const limit = Math.min(300, Number(url.searchParams.get('limit')) || 80);
+  const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
+
+  const rows = await env.DB.prepare(
+    `SELECT product,event,ts,device_id,model,os_version,version_name,version_code,uid,name,ip
+     FROM events WHERE ${cond.join(' AND ')} ORDER BY ts DESC LIMIT ? OFFSET ?`
+  ).bind(...args, limit, offset).all();
+
+  const total = await env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM events WHERE ${cond.join(' AND ')}`
+  ).bind(...args).first();
+
+  // 筛选候选值（只在这个用户范围内，保证下拉都是他真实用过的）
+  const evs = await env.DB.prepare(
+    `SELECT event AS v, COUNT(*) AS c FROM events WHERE (uid = ? OR name = ?) GROUP BY v ORDER BY c DESC LIMIT 40`
+  ).bind(key, key).all();
+  const vers = await env.DB.prepare(
+    `SELECT version_name AS v, COUNT(*) AS c FROM events WHERE (uid = ? OR name = ?) AND version_name IS NOT NULL AND version_name != ''
+     GROUP BY v ORDER BY c DESC LIMIT 30`
+  ).bind(key, key).all();
+  const mods = await env.DB.prepare(
+    `SELECT COALESCE(NULLIF(model,''),'未知') AS v, COUNT(*) AS c FROM events WHERE (uid = ? OR name = ?) GROUP BY v ORDER BY c DESC LIMIT 30`
+  ).bind(key, key).all();
+
+  return json({
+    ok: true,
+    key,
+    products: per.results || [],
+    devices: dels.results || [],
+    events: rows.results || [],
+    total: total?.c || 0,
+    options: {
+      events: evs.results || [],
+      versions: vers.results || [],
+      models: mods.results || [],
+    },
+  });
 }
 
 /* ---------------- 页面 ---------------- */
@@ -688,7 +848,7 @@ button.mini{width:auto;padding:6px 10px;font-size:12px;border-radius:9px;margin-
 <div class="wrap" id="app"><div class="sub" style="margin-top:40vh;text-align:center">加载中…</div></div>
 <script>
 const $=s=>document.querySelector(s);
-let ME=null, PRODUCT='', VIEW='overview';
+let ME=null, PRODUCT='', VIEW='overview', USERKEY='', UF={product:'',event:'',version:'',model:'',range:'',q:''}, RANGE='';
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function fmt(ts){if(!ts)return '-';const d=new Date(ts);const p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
@@ -704,7 +864,7 @@ function renderLogin(msg){
     <input id="p" type="password" placeholder="账户密码" autocomplete="current-password">
     <button onclick="doLogin()">登录</button>
     <div class="hint \${msg?'err':''}" id="hint">\${esc(msg||'')}</div>
-    <div class="hint">忘记密码请到 <a href="https://account.handemu.com" style="color:var(--blue)">账户中心</a> 找回</div>
+    <div class="hint">用注册 Demu 账户时的用户名或邮箱登录</div>
   </div>\`;
 }
 async function doLogin(){
@@ -723,15 +883,33 @@ function shell(){
   <div class="top">
     <div><h1>Demu 控制台</h1><div class="sub">多产品统一数据后台</div></div>
     <div class="who">\${esc(ME.display)} <span class="tag \${ME.role==='super'?'super':''}">\${ME.role==='super'?'超级管理员':'管理员'}</span><br>
-      <a href="https://account.handemu.com" target="_blank" style="color:var(--blue);text-decoration:none">账户中心</a>
+      <a href="#" onclick="openPwd();return false" style="color:var(--blue);text-decoration:none">改密码</a>
       · <a href="#" onclick="doLogout();return false" style="color:var(--sub);text-decoration:none">退出</a></div>
   </div>
 
   <div class="tabs">\${tabs.map(([k,l])=>\`<div class="tab \${VIEW===k?'on':''}" onclick="go('\${k}')">\${l}</div>\`).join('')}</div>
   <div id="body"><div class="card sub">加载中…</div></div>\`;
 }
-function go(v){VIEW=v;PRODUCT='';render()}
+function go(v){VIEW=v;PRODUCT='';USERKEY='';render()}
 function doLogout(){fetch('/api/auth/logout',{method:'POST'}).then(()=>location.reload())}
+function openPwd(){
+  const m=document.createElement('div');m.className='mask';
+  m.innerHTML=\`<div class="card"><h2>改密码</h2>
+    <div class="sub" style="margin-bottom:8px">改的是你的 Demu 账户密码，改完要重新登录</div>
+    <input id="po" type="password" placeholder="当前密码">
+    <input id="pn" type="password" placeholder="新密码（至少 6 位）">
+    <button onclick="savePwd()">保存</button>
+    <button class="ghost" style="margin-top:8px" onclick="this.closest('.mask').remove()">取消</button>
+    <div class="hint" id="ph"></div></div>\`;
+  document.body.appendChild(m);
+}
+async function savePwd(){
+  const old=$('#po').value, next=$('#pn').value;
+  const r=await fetch('/api/auth/password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({old,next})});
+  const d=await r.json();
+  if(!d.ok){$('#ph').textContent=d.error||'失败';$('#ph').className='hint err';return}
+  alert('密码已更新，请重新登录'); location.reload();
+}
 async function boot(){
   if(!ME){try{const d=await api('/api/auth/me');ME=d.user}catch(e){return}}
   await render();
@@ -741,7 +919,7 @@ async function render(){
   if(VIEW==='overview')return renderOverview();
   if(VIEW==='devices')return renderDevices();
   if(VIEW==='events')return renderEvents();
-  if(VIEW==='users')return renderUsers();
+  if(VIEW==='users')return USERKEY?renderUser():renderUsers();
   if(VIEW==='fans')return renderFans();
   if(VIEW==='portal')return renderPortal();
 }
@@ -750,33 +928,38 @@ async function renderOverview(){
   const ps=await api('/api/admin/products');
   const bar=\`<div class="tabs" style="margin-top:0">
     <div class="tab \${PRODUCT?'':'on'}" onclick="PRODUCT='';renderOverview()">总平台</div>
-    \${(ps.products||[]).map(p=>\`<div class="tab \${PRODUCT===p.product?'on':''}" onclick="PRODUCT='\${p.product}';renderOverview()">\${esc(p.label)} · \${p.devices}</div>\`).join('')}
+    \${(ps.products||[]).map(p=>\`<div class="tab \${PRODUCT===p.product?'on':''}" onclick="PRODUCT='\${p.product}';renderOverview()">\${esc(p.label)} · \${p.events}</div>\`).join('')}
   </div>\`;
-  const q=PRODUCT?('?product='+encodeURIComponent(PRODUCT)):'';
+  const q='?range='+encodeURIComponent(RANGE||'all')+(PRODUCT?('&product='+encodeURIComponent(PRODUCT)):'');
   const d=await api('/api/admin/overview'+q);
   const t=d.totals||{};
   const maxD=Math.max(1,...(d.daily||[]).map(x=>x.c));
-  const cmp=\`<div class="card"><h2>各产品对比</h2>\${
+  const maxC=Math.max(1,...(d.compare||[]).map(x=>x.events));
+  const cmp=\`<div class="card"><h2>各产品对比（事件数）</h2>\${
     (d.compare||[]).length
-    ? d.compare.map(x=>\`<div class="bar"><div class="name">\${esc(x.label)}</div><div class="track"><div class="fill" style="width:\${Math.round((x.devices||0)/Math.max(1,...d.compare.map(y=>y.devices))*100)}%"></div></div><div class="c">\${x.devices}</div></div>\`).join('')
+    ? d.compare.map(x=>\`<div class="bar"><div class="name">\${esc(x.label)}</div><div class="track"><div class="fill" style="width:\${Math.round((x.events||0)/maxC*100)}%"></div></div><div class="c">\${x.events}</div></div>\`).join('')
     : '<div class="sub">还没有任何产品上报</div>'
   }</div>\`;
+  const rf=(v,l)=>\`<div class="tab \${(RANGE||'all')===v?'on':''}" onclick="RANGE='\${v}';renderOverview()">\${l}</div>\`;
   $('#body').innerHTML=bar+\`
-  <div class="card"><div class="grid">
-    <div class="kpi"><div class="n">\${t.devices||0}</div><div class="l">设备总数</div></div>
-    <div class="kpi"><div class="n">\${t.active_today||0}</div><div class="l">今日活跃</div></div>
-    <div class="kpi"><div class="n">\${t.active_7d||0}</div><div class="l">7 日活跃</div></div>
-    <div class="kpi"><div class="n">\${t.new_7d||0}</div><div class="l">7 日新增</div></div>
-  </div></div>
+  <div class="card"><div class="tabs" style="margin:0 0 10px">
+    \${rf('all','全部')}\${rf('today','今天')}\${rf('7d','近 7 天')}\${rf('30d','近 30 天')}
+  </div><div class="grid">
+    <div class="kpi"><div class="n">\${t.events||0}</div><div class="l">事件总数</div></div>
+    <div class="kpi"><div class="n">\${t.devices||0}</div><div class="l">覆盖设备</div></div>
+    <div class="kpi"><div class="n">\${t.ev_users||0}</div><div class="l">覆盖酷安用户</div></div>
+    <div class="kpi"><div class="n">\${t.events_today||0}</div><div class="l">今日事件</div></div>
+  </div>
+  <div class="sub" style="margin-top:10px">数据区间 \${t.first_ts?fmt(t.first_ts):'-'} 至 \${t.last_ts?fmt(t.last_ts):'-'}</div></div>
   \${PRODUCT?'':cmp}
-  <div class="card"><h2>近 14 天活跃设备</h2>
-    <div class="daily">\${(d.daily||[]).map(x=>\`<div style="height:\${Math.max(3,x.c/maxD*90)}%" title="\${x.d} · \${x.c}"></div>\`).join('')}</div>
+  <div class="card"><h2>活跃设备趋势</h2>
+    <div class="daily">\${(d.daily||[]).map(x=>\`<div style="height:\${Math.max(3,x.c/maxD*90)}%" title="\${x.d} · \${x.c} 台"></div>\`).join('')}</div>
     <div class="dl">\${(d.daily||[]).length?\`<span>\${d.daily[0].d}</span><span>\${d.daily[d.daily.length-1].d}</span>\`:''}</div>
   </div>
+  <div class="card"><h2>行为分布</h2>\${bars(d.events,Math.max(1,...(d.events||[]).map(x=>x.c)))}</div>
   <div class="card"><h2>机型分布</h2>\${bars(d.models,Math.max(1,...(d.models||[]).map(x=>x.c)))}</div>
   <div class="card"><h2>系统版本</h2>\${bars(d.systems,Math.max(1,...(d.systems||[]).map(x=>x.c)))}</div>
-  <div class="card"><h2>应用/模块版本</h2>\${bars(d.versions,Math.max(1,...(d.versions||[]).map(x=>x.c)))}</div>
-  <div class="card"><h2>近 7 天事件类型</h2>\${bars(d.events,Math.max(1,...(d.events||[]).map(x=>x.c)))}</div>\`;
+  <div class="card"><h2>应用/模块版本</h2>\${bars(d.versions,Math.max(1,...(d.versions||[]).map(x=>x.c)))}</div>\`;
 }
 
 async function renderDevices(){
@@ -796,18 +979,96 @@ async function renderEvents(){
     + '</table>';
 }
 async function renderUsers(){
-  $('#body').innerHTML=\`<div class="card"><h2>终端用户</h2>
-    <div class="row"><input id="q" placeholder="搜 UID 或昵称"><button class="mini" onclick="renderUsersWith()">搜索</button></div>
+  $('#body').innerHTML=\`<div class="card"><h2>用户</h2>
+    <div class="sub">按酷安账户聚合，点任意一行看他用过哪些服务与全部日志</div>
+    <div class="row" style="margin-top:10px"><input id="uq" placeholder="搜 UID 或昵称"><button class="mini" onclick="renderUsersWith()">搜索</button></div>
     <div class="scroll" id="t" style="margin-top:10px">加载中…</div></div>\`;
   renderUsersWith();
 }
 async function renderUsersWith(){
-  const q=$('#q')?$('#q').value.trim():'';
+  const q=$('#uq')?$('#uq').value.trim():'';
   const d=await api('/api/admin/users'+(q?('?q='+encodeURIComponent(q)):''));
-  $('#t').innerHTML=\`<table><tr><th>UID/昵称</th><th>产品</th><th>设备</th><th>事件</th><th>最后活跃</th></tr>\`
-    + (d.users||[]).map(x=>\`<tr><td>\${esc(x.name||x.uid||'-')}</td><td>\${esc(x.products||'-')}</td><td>\${x.devices}</td><td>\${x.events}</td><td>\${fmt(x.last_seen)}</td></tr>\`).join('')
-    + '</table>';
+  $('#t').innerHTML=\`<table><tr><th>UID/昵称</th><th>用过</th><th>设备</th><th>事件</th><th>最后活跃</th></tr>\`
+    + (d.users||[]).map(x=>\`<tr style="cursor:pointer" onclick="openUser('\${esc(x.key)}')">
+        <td>\${esc(x.name||x.uid||'-')}</td>
+        <td>\${(x.products||'').split(',').filter(Boolean).map(p=>\`<span class="tag">\${esc(plabel(p))}</span>\`).join(' ')}</td>
+        <td>\${x.devices}</td><td>\${x.events}</td><td>\${fmt(x.last_seen)}</td></tr>\`).join('')
+    + '</table>'+(d.users&&d.users.length?'':'<div class="sub">没有匹配的用户</div>');
 }
+
+function plabel(p){return ({hyperflow:'HyperFlow',hyperisland:'录屏项目',demusteps:'DemuSteps',demuconnect:'DemuConnect',slim:'Demu轻册',elevate:'Demu提权'})[p]||p}
+
+async function openUser(key){USERKEY=key;UF={product:'',event:'',version:'',model:'',range:'',q:''};VIEW='users';await renderUser()}
+async function backUsers(){USERKEY='';await render()}
+
+async function renderUser(){
+  const d=await api('/api/admin/user?key='+encodeURIComponent(USERKEY)+userQS());
+  const o=d.options||{};
+  const ranges=[['','全部'],['1','今天'],['7','近 7 天'],['30','近 30 天']];
+  $('#body').innerHTML=\`
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+      <div><h1 style="font-size:18px;margin-bottom:2px">\${esc(USERKEY)}</h1>
+        <div class="sub">用过 \${(d.products||[]).length} 个服务 · \${(d.devices||[]).length} 台设备 · \${d.total} 条匹配日志</div></div>
+      <button class="mini" onclick="backUsers()">返回</button>
+    </div>
+    <div style="margin-top:10px">\${(d.products||[]).map(p=>\`<div class="bar"><div class="name">\${esc(plabel(p.product))}</div>
+      <div class="track"><div class="fill" style="width:\${Math.round((p.n/Math.max(1,...d.products.map(q=>q.n)))*100)}%"></div></div>
+      <div class="c">\${p.n}</div></div>\`).join('') || '<div class="sub">这个账户还没有日志</div>'}</div>
+  </div>
+  <div class="card"><h2>筛选</h2>
+    <div class="row" style="flex-wrap:wrap;gap:6px">
+      \${ranges.map(([v,l])=>\`<div class="tab \${UF.range===v?'on':''}" onclick="setUF('range','\${v}')">\${l}</div>\`).join('')}
+    </div>
+    <div class="row" style="margin-top:8px">
+      <select id="fp" onchange="setUF('product',this.value)" style="flex:1">
+        <option value="">全部服务</option>
+        \${(d.products||[]).map(p=>\`<option value="\${p.product}" \${UF.product===p.product?'selected':''}>\${esc(plabel(p.product))}</option>\`).join('')}
+      </select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <select id="fe" onchange="setUF('event',this.value)" style="flex:1">
+        <option value="">全部行为</option>
+        \${(o.events||[]).map(x=>\`<option value="\${esc(x.v)}" \${UF.event===x.v?'selected':''}>\${esc(x.v)} · \${x.c}</option>\`).join('')}
+      </select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <select id="fv" onchange="setUF('version',this.value)" style="flex:1">
+        <option value="">全部版本</option>
+        \${(o.versions||[]).map(x=>\`<option value="\${esc(x.v)}" \${UF.version===x.v?'selected':''}>\${esc(x.v)} · \${x.c}</option>\`).join('')}
+      </select>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <select id="fm" onchange="setUF('model',this.value)" style="flex:1">
+        <option value="">全部机型</option>
+        \${(o.models||[]).map(x=>\`<option value="\${esc(x.v)}" \${UF.model===x.v?'selected':''}>\${esc(x.v)} · \${x.c}</option>\`).join('')}
+      </select>
+    </div>
+    <div class="row" style="margin-top:8px"><input id="fq" placeholder="在日志内容里搜关键词" value="\${esc(UF.q)}">
+      <button class="mini" onclick="setUF('q',$('#fq').value.trim())">搜索</button>
+      <button class="mini" onclick="resetUF()">重置</button></div>
+  </div>
+  <div class="card"><h2>日志</h2><div class="scroll" id="tl">加载中…</div>
+    <div style="margin-top:10px" id="more"></div></div>\`;
+  $('#tl').innerHTML=\`<table><tr><th>时间</th><th>服务</th><th>行为</th><th>机型</th><th>版本</th><th>设备</th><th>IP</th></tr>\`
+    + (d.events||[]).map(x=>\`<tr><td>\${fmt(x.ts)}</td><td>\${esc(plabel(x.product))}</td><td>\${esc(x.event)}</td>
+        <td>\${esc(x.model||'-')}</td><td>\${esc(x.version_name||'-')}</td><td>\${esc((x.device_id||'').slice(0,12))}</td><td>\${esc(x.ip||'-')}</td></tr>\`).join('')
+    + '</table>';
+  if(d.events&&d.events.length>=80) $('#more').innerHTML='<div class="sub">只显示最近 80 条，用筛选收窄范围</div>';
+}
+function userQS(){
+  const p=[];
+  if(UF.product)p.push('product='+encodeURIComponent(UF.product));
+  if(UF.event)p.push('event='+encodeURIComponent(UF.event));
+  if(UF.version)p.push('version='+encodeURIComponent(UF.version));
+  if(UF.model)p.push('model='+encodeURIComponent(UF.model));
+  if(UF.q)p.push('q='+encodeURIComponent(UF.q));
+  if(UF.range){const d0=Number(UF.range);if(d0>0){const from=Date.now()-d0*86400000;if(d0===1){const s=new Date();s.setHours(0,0,0,0);p.push('from='+s.getTime())}else p.push('from='+from)}}
+  return p.length?('&'+p.join('&')):'';
+}
+async function setUF(k,v){UF[k]=v;await renderUser()}
+async function resetUF(){UF={product:'',event:'',version:'',model:'',range:'',q:''};await renderUser()}
+
 async function renderFans(){
   $('#body').innerHTML=\`<div class="card"><h2>粉丝名单</h2>
     <div class="sub" id="meta">加载中…</div>
