@@ -18,10 +18,10 @@ import kotlin.concurrent.thread
 /**
  * Demu 激活 + 轻量使用统计。
  *
- * 与「Demu 提权」项目共用同一套后端（demu.handemu.com）：
+ * 后端是自建的多产品统一后台（admin.handemu.com），不再与「Demu 提权」共用：
  *  - 关注校验：GET  /api/verify?name=|uid=&fresh=&dev=&aid=
  *  - 使用事件：POST /api/collect
- * 服务端 /verify 是无状态纯查询，多项目共用一个部署是官方推荐用法。
+ * /verify 读的是后台自己的粉丝名单，录屏等其他产品也走同一个后台。
  *
  * 只有 [snapshot] 里列出的字段会离开设备，且仅在用户读完协议并同意之后。
  * 这是 1.2.0 用户协议的对应实现，改字段必须同步改协议文本。
@@ -29,7 +29,7 @@ import kotlin.concurrent.thread
 object DemuActivation {
 
     /** 服务主机：关注校验与使用统计都在这台机器上。 */
-    const val SITE = "https://demu.handemu.com"
+    const val SITE = "https://admin.handemu.com"
 
     /** 请用户关注的作者主页（酷安）。 */
     const val AUTHOR_COOLAPK = "https://www.coolapk.com/u/4112338"
@@ -44,7 +44,7 @@ object DemuActivation {
     private const val KEY_LAST_REPORT = "last_report_at"
 
     /** 协议版本；改协议正文时同步 +1，用户会被重新要求同意。 */
-    const val AGREEMENT_VERSION = "1.1"
+    const val AGREEMENT_VERSION = "1.2"
     const val AGREEMENT_DATE = "2027-01-01"
 
     /** 作者本人的调试账号：跳过关注校验，便于离线验证构建。 */

@@ -23,7 +23,7 @@ data class AgreementDoc(
 
 object HyperFlowAgreement {
 
-    const val VERSION = "1.1"
+    const val VERSION = "1.2"
     const val DATE = "2027-01-01"
 
     val doc: AgreementDoc = AgreementDoc(
@@ -55,7 +55,7 @@ object HyperFlowAgreement {
             ),
             AgreementSection(
                 "四、设备信息与数据收集（重点条款）",
-                "4.1 激活校验需要把你填的酷安昵称或 UID 发给 demu.handemu.com。\n" +
+                "4.1 激活校验需要把你填的酷安昵称或 UID 发给 admin.handemu.com。\n" +
                         "4.2 为版本统计、机型适配与问题定位，本模块在激活后会上报下列设备信息（字段与代码实现严格一致）：\n" +
                         "（1）设备标识：品牌、制造商、型号、设备代号、Build 指纹、首选 ABI；\n" +
                         "（2）系统信息：Android 版本、API 级别、澎湃 OS 版本串、安全补丁级别、系统语言与时区；\n" +
@@ -81,7 +81,7 @@ object HyperFlowAgreement {
             ),
             AgreementSection(
                 "六、数据存在哪、留多久",
-                "6.1 上面这些数据都存在发布者自己的服务器 demu.handemu.com 上，服务器在中国境内，不跨境传输。\n" +
+                "6.1 上面这些数据都存在发布者自己的服务器 admin.handemu.com 上，服务器在中国境内，不跨境传输。\n" +
                         "6.2 激活记录在激活有效期内保存；使用事件最多留 24 个月，到期自动清理。\n" +
                         "6.3 全程 HTTPS 传输。服务端只有发布者本人能登录查看，不对外开放查询接口。\n" +
                         "6.4 互联网没有绝对安全。如果确实发生泄露，会在酷安说明影响范围和处置方式。"
