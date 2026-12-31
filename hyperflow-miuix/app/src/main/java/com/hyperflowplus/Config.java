@@ -28,12 +28,18 @@ public final class Config {
     private static final String PREFS = "hyperflowplus_cfg";
     public static final String GLOBAL_CFG = "/data/adb/hyperflowplus/config.json";
     // 更新通道（App 内并行尝试，哪个通用哪个）：
+    // - COS（腾讯云上海）：国内直连最快，1.2.0 起作为首选通道
     // - raw.githubusercontent：永远最新，但国内常超时
     // - 镜像站有 CDN 缓存，必须带时间戳参数穿透
+    public static final String COS_BASE =
+            "https://demuconn-dist-1321312347.cos.ap-shanghai.myqcloud.com/hyperflow";
+
     public static String[] updateJsonUrls() {
         String t = "?t=" + System.currentTimeMillis();
+        String cos = COS_BASE + "/update.json" + t;
         String raw = "https://raw.githubusercontent.com/wjx2951874/HyperFlow/main/update.json" + t;
         return new String[]{
+                cos,
                 "https://ghproxy.net/" + raw,
                 "https://ghfast.top/" + raw,
                 "https://gh-proxy.com/" + raw,
@@ -44,8 +50,10 @@ public final class Config {
     // v1.1.0-beta9：Beta 通道 URL
     public static String[] updateJsonUrlsBeta() {
         String t = "?t=" + System.currentTimeMillis();
+        String cos = COS_BASE + "/update-beta.json" + t;
         String raw = "https://raw.githubusercontent.com/wjx2951874/HyperFlow/beta/update.json" + t;
         return new String[]{
+                cos,
                 "https://ghproxy.net/" + raw,
                 "https://ghfast.top/" + raw,
                 "https://gh-proxy.com/" + raw,

@@ -19,6 +19,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.hyperflowplus.HFState
 import com.hyperflowplus.HyperFlowApp
 import com.hyperflowplus.ui.AuthSetupScreen
+import com.hyperflowplus.ui.AgreementScreen
 import com.hyperflowplus.ui.LicensesScreen
 import com.hyperflowplus.ui.LogListScreen
 import com.hyperflowplus.ui.ThemeSettingsScreen
@@ -113,6 +114,9 @@ fun AppNavigation() {
                 }
                 entry<Route.Licenses>(swipeDismiss = swipeBackDirection) {
                     LicensesScreen(onBack = { navigator.pop() })
+                }
+                entry<Route.Agreement>(swipeDismiss = swipeBackDirection) {
+                    AgreementScreen(onBack = { navigator.pop() })
                 }
                 entry<Route.Theme>(swipeDismiss = swipeBackDirection) {
                     ThemeSettingsScreen(HFState, onBack = { navigator.pop() })

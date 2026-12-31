@@ -10,3 +10,4 @@ hf-v0434/*.new
 releases_backup_*.json
 *.apk
 *.zip
+.kotlin/

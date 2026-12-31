@@ -152,6 +152,7 @@ fun HyperFlowApp() {
             }
             state.startFlowPolling()   // 归档实时刷新（短信流转到达即显示）
             MainHolder.onOpenLicenses = { navigator.push(Route.Licenses) }
+            MainHolder.onOpenAgreement = { navigator.push(Route.Agreement) }
             MainHolder.onOpenLogs = { navigator.push(Route.Logs) }
             MainHolder.onOpenTheme = { navigator.push(Route.Theme) }
             MainHolder.onReopenOnboarding = { state.showOnboarding = true }
@@ -231,6 +232,25 @@ fun HyperFlowApp() {
         // 引导判断：首次（App 私有标记，root 无关）显示引导页；连点"关于-HyperFlow"3 次可重开
         LaunchedEffect(Unit) {
             state.showOnboarding = !state.firstRunDone
+        }
+
+        // 1.2.0：启动时静默复核激活状态 + 每日一次心跳上报
+        // 复核只读快照，只有快照明确显示"已取关"才强制抓一次，避免把旧快照当取关、也避免每次启动都抓粉丝列表。
+        LaunchedEffect(Unit) {
+            val ctx = state.ctx ?: return@LaunchedEffect
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (com.hyperflowplus.demu.DemuActivation.isActivated(ctx)) {
+                    com.hyperflowplus.demu.DemuActivation.reportDaily(ctx)
+                    val r = com.hyperflowplus.demu.DemuActivation.recheck(ctx)
+                    if (r.state == com.hyperflowplus.demu.DemuActivation.FollowState.NOT_FOLLOWING) {
+                        // 不再关注作者：标记待确认，界面提示但仍允许使用（避免误伤离线/缓存场景）
+                        com.hyperflowplus.demu.DemuActivation.markPending(
+                            ctx,
+                            com.hyperflowplus.demu.DemuActivation.coolapkName(ctx) ?: "",
+                        )
+                    }
+                }
+            }
         }
 
         // 1.1.0 M8：底栏角标 —— 新消息到达（flow 内容变长）且不在消息页时点亮红点

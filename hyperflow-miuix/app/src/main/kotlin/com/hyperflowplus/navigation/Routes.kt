@@ -22,6 +22,10 @@ sealed interface Route : NavKey {
     @Serializable
     data object Licenses : Route
 
+    /** 用户协议与隐私政策（关于页入口，1.2.0 起独立成页） */
+    @Serializable
+    data object Agreement : Route
+
     /** 主题与显示（设置页入口） */
     @Serializable
     data object Theme : Route

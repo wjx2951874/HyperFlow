@@ -1,12 +1,10 @@
 package com.hyperflowplus.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,490 +13,516 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Sms
-import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.state.ToggleableState
 import com.hyperflowplus.HFState
-import com.hyperflowplus.RootExec
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.hyperflowplus.demu.DemuActivation
+import com.hyperflowplus.demu.HyperFlowAgreement
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 引导弹窗（Miuix 风格，三步流程）：
- * 阶段1 = 协议说明（7kimisu 式说明弹窗：权限/功能/责任 + 更新渠道 + 致谢，Miuix Checkbox 勾选 + 继续）；
- * 阶段2 = 诊断页：root/LSPosed 检测，权限不足可点击直接跳转 KernelSU/LSPosed 授权，通过后开始使用；
- * 阶段3 = 酷安互关卡片（引导关注作者）。
- * 确认一次后（本地标记）不再弹出。
+ * 首次启动引导（全屏大卡片版，1.2.0 重做）。
+ *
+ * 结构与 Demu 系列其他应用保持一致：整屏渐变底 + 大标题 + Miuix 大卡片 + 底部主按钮，
+ * 一步一步来，不再用之前那个挤在底部的半屏小弹窗。
+ *
+ * 四步：欢迎 → 协议与说明 → Demu 激活 → 准备完成。
+ * 已同意过协议从第 2 步开始，已激活过直接从完成页收尾，升级用户不会被重复打扰。
  */
 @Composable
 fun OnboardingScreen(state: HFState) {
     val ctx = LocalContext.current
-    var stage by remember { mutableIntStateOf(1) }
-    var agreed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    var step by remember {
+        mutableIntStateOf(
+            when {
+                !DemuActivation.hasAgreed(ctx) -> 0
+                !DemuActivation.isActivated(ctx) -> 2
+                else -> 3
+            }
+        )
+    }
+    var agreed by remember { mutableStateOf(DemuActivation.hasAgreed(ctx)) }
+    var nick by remember { mutableStateOf(DemuActivation.coolapkName(ctx) ?: "") }
+    var busy by remember { mutableStateOf(false) }
+    var tip by remember { mutableStateOf("") }
+    /* 点「查看完整协议」时整屏切到协议页，返回回到当前步骤 */
+    var showAgreement by remember { mutableStateOf(false) }
+
+    if (showAgreement) {
+        AgreementScreen(onBack = { showAgreement = false })
+        return
+    }
+
+    val pageTop = MiuixTheme.colorScheme.background
+    val pageBottom = MiuixTheme.colorScheme.surfaceVariant
+
+    fun finish() {
+        state.markFirstRunDone()
+        state.showOnboarding = false
+    }
 
     Box(
-        modifier = Modifier
+        Modifier
             .fillMaxSize()
-            .background(
-                if (MiuixTheme.colorScheme.background.luminance() < 0.5f)
-                    Color(0xFF1A1A1A).copy(alpha = 0.85f)   // 黑色模式：浅黑（非纯黑）
-                else Color.Black.copy(alpha = 0.45f)
-            ),
-        contentAlignment = Alignment.BottomCenter
+            .background(Brush.verticalGradient(listOf(pageTop, pageBottom)))
     ) {
-        // v0.5.15：弹窗大小学 KSU 更新日志弹窗（限高 0.62 屏高），底部间距加大使整体上移，
-        // 修正"上半部分偏下"问题（底部对齐不变）
-        val maxCardH = LocalConfiguration.current.screenHeightDp.dp * 0.62f
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 64.dp)
-                .heightIn(max = maxCardH)
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    if (MiuixTheme.colorScheme.background.luminance() < 0.5f)
-                        Color(0xFF262626)
-                    else MiuixTheme.colorScheme.surface
-                )
-                .border(
-                    0.5.dp,
-                    MiuixTheme.colorScheme.onBackground.copy(alpha = 0.08f),
-                    RoundedCornerShape(24.dp)
-                )
-                .padding(horizontal = 22.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
         ) {
-            when (stage) {
-                1 -> StageAgreement(
-                    ctx = ctx,
-                    agreed = agreed,
-                    onAgree = { agreed = it },
-                    onNext = { stage = 2 },
-                    onExit = {
-                        state.markFirstRunDone()
-                        state.showOnboarding = false
-                        // 点「退出」直接关闭应用（引导不再显示，下次启动直达主页）
-                        (ctx as? android.app.Activity)?.finish()
+            Spacer(Modifier.height(if (step == 0) 96.dp else 48.dp))
+
+            when (step) {
+                // ------------------------------------------------------------ 欢迎
+                0 -> {
+                    Text(
+                        "HyperFlow",
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onBackground
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "澎湃 OS 互联通知流转增强。",
+                        fontSize = 15.sp,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "让本该流转到另一台设备的通知、来电、短信，真正流转过去。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    OB_FEATURES.forEach { f ->
+                        FeatureCard(f)
+                        Spacer(Modifier.height(10.dp))
                     }
-                )
-                2 -> StageCoolapk(
-                    ctx = ctx,
-                    onDone = {
-                        state.markFirstRunDone()
-                        state.showOnboarding = false
-                    },
-                    onSkip = { stage = 3 }
-                )
-                3 -> StageFeedback(
-                    ctx = ctx,
-                    onDone = {
-                        state.markFirstRunDone()
-                        state.showOnboarding = false
+                }
+
+                // ------------------------------------------------------------ 协议
+                1 -> {
+                    SectionTitle("开始之前")
+                    Text(
+                        "先看清楚三件事：它能做什么、会上传什么、不会碰什么。其余条款在完整协议里，建议顺手翻一遍。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+                    )
+
+                    HyperFlowAgreement.highlights.forEachIndexed { i, (head, body) ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(
+                                    head,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (i == 1) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.onBackground
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    body,
+                                    fontSize = 12.sp,
+                                    lineHeight = 19.sp,
+                                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
                     }
+
+                    BulletCard("使用前需要", OB_REQUIREMENTS)
+                    Spacer(Modifier.height(12.dp))
+
+                    TextButton(
+                        text = "查看完整协议（v${HyperFlowAgreement.VERSION}）",
+                        onClick = { showAgreement = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { agreed = !agreed }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            state = if (agreed) ToggleableState.On else ToggleableState.Off,
+                            onClick = { agreed = !agreed }
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "我已阅读并同意《用户协议与隐私政策》",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+
+                // ------------------------------------------------------------ 激活
+                2 -> {
+                    SectionTitle("激活")
+                    Text(
+                        "关注酷安 @翰德姆 后，填入你的酷安昵称或 UID。服务端会核对粉丝列表，确认后即为激活。",
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+                    )
+
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                "激活后可以",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onBackground
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "· 使用全部功能，并收到版本更新与兼容性修复\n" +
+                                        "· 每个账号可激活，换机后重新填一次即可\n" +
+                                        "· 断网时先放行，联网后自动复核",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+
+                    TextField(
+                        value = nick,
+                        onValueChange = {
+                            nick = it
+                            tip = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "酷安昵称或 UID",
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Done
+                        )
+                    )
+                    if (tip.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            tip,
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.error
+                        )
+                    }
+                    if (busy) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "正在核对关注，请稍候…",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    TextButton(
+                        text = "去酷安关注作者",
+                        onClick = { openAuthor(ctx) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                // ------------------------------------------------------------ 完成
+                else -> {
+                    Spacer(Modifier.height(40.dp))
+                    Text(
+                        "准备完成",
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixTheme.colorScheme.onBackground
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        if (DemuActivation.isActivated(ctx))
+                            "已激活：" + (DemuActivation.coolapkName(ctx) ?: "") +
+                                    "，接下来在 Xposed 管理器里勾选作用域就能用了。"
+                        else
+                            "接下来在 Xposed 管理器里启用本模块并勾选作用域即可。",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                "还差一步：作用域",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onBackground
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "在 LSPosed / Vector 里启用 HyperFlow，勾选 6 项作用域（App 首页可以一键复制清单），" +
+                                        "然后重启手机。首页检测全绿就说明装好了。",
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(140.dp))
+        }
+
+        // 底部固定主按钮
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+        ) {
+            when (step) {
+                0 -> TextButton(
+                    text = "开始",
+                    onClick = { step = 1 },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                1 -> {
+                    TextButton(
+                        text = if (agreed) "继续" else "请先勾选同意",
+                        enabled = agreed,
+                        onClick = {
+                            if (!agreed) return@TextButton
+                            DemuActivation.recordAgreement(ctx)
+                            step = if (DemuActivation.isActivated(ctx)) 3 else 2
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        text = "退出",
+                        onClick = {
+                            finish()
+                            (ctx as? android.app.Activity)?.finish()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                2 -> {
+                    TextButton(
+                        text = if (busy) "校验中…" else "校验并激活",
+                        enabled = !busy,
+                        onClick = {
+                            if (busy) return@TextButton
+                            val who = nick.trim()
+                            if (who.isEmpty()) {
+                                tip = "请先填写酷安昵称或 UID"
+                                return@TextButton
+                            }
+                            busy = true
+                            tip = ""
+                            scope.launch {
+                                val r = withContext(Dispatchers.IO) { DemuActivation.verify(ctx, who) }
+                                busy = false
+                                when (r.state) {
+                                    DemuActivation.FollowState.FOLLOWING -> {
+                                        DemuActivation.activate(ctx, r.name ?: who, r.uid)
+                                        DemuActivation.event(ctx, "activation_ok")
+                                        step = 3
+                                    }
+                                    DemuActivation.FollowState.NOT_FOLLOWING -> {
+                                        tip = r.message
+                                            ?: "没有在这个账号的粉丝里找到你，关注后再试一次。"
+                                        DemuActivation.event(ctx, "activation_denied")
+                                    }
+                                    DemuActivation.FollowState.UNKNOWN -> {
+                                        /* 网络/服务端异常：先放行，下次联网复核，别把用户挡死 */
+                                        DemuActivation.activate(ctx, who, null)
+                                        DemuActivation.markPending(ctx, who)
+                                        DemuActivation.event(ctx, "activation_pending")
+                                        step = 3
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        text = "稍后再说",
+                        onClick = {
+                            DemuActivation.event(ctx, "activation_skipped")
+                            step = 3
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                else -> TextButton(
+                    text = "开始使用",
+                    onClick = { finish() },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }
     }
 }
 
-/**
- * 引导页功能卡片数据。
- * **新增功能只需往 OB_FEATURES 加一项**，卡片、图标、排版全部自动渲染，
- * 不必再改任何布局代码（旧版是硬拼的整段字符串，加一项就要手动调顺序与换行）。
- */
+// ---------------------------------------------------------------- 内容数据
+
 private data class ObFeature(
-    val icon: ImageVector,
-    val tint: Color,
     val title: String,
-    val desc: String
+    val desc: String,
 )
 
+/** 功能清单（欢迎页大卡片；新增功能往这里加一项即可） */
 private val OB_FEATURES = listOf(
     ObFeature(
-        Icons.Filled.Notifications, Color(0xFF3A7BD5),
         "解锁时流转",
         "解锁状态下被系统拦截的通知与来电，强制流转到其他设备"
     ),
     ObFeature(
-        Icons.Filled.ContentCopy, Color(0xFF7C5CFF),
         "双开流转",
         "分身应用通知独立流转，标题前缀可自定义"
     ),
     ObFeature(
-        Icons.Filled.TouchApp, Color(0xFFE0564D),
         "点击只开分身",
         "点分身通知只拉起分身，不会连带把主应用拽起来"
     ),
     ObFeature(
-        Icons.Filled.LockOpen, Color(0xFFD9A441),
         "妙享直通免密",
         "自动填入锁屏凭证完成验证，通过后自动关闭授权界面"
     ),
     ObFeature(
-        Icons.Filled.Sms, Color(0xFF26A69A),
         "短信持久化",
         "流转短信存入消息页，可排序、搜索、删除；可选写入系统短信"
     ),
 )
 
-/** 使用前需要（环境要求，4 项） */
+/** 使用前需要（环境要求） */
 private val OB_REQUIREMENTS = listOf(
     "已 Root 的设备（KernelSU / APatch / Magisk），并授予本应用超级用户权限",
     "Xposed 框架：LSPosed 2.2+，或 Vector / JingMatrix 分支",
     "小米澎湃 OS（HyperOS），并在系统设置中开启「互联互通 / 小米互联」",
-    "在 Xposed 管理器中启用 HyperFlow 并勾选 6 项作用域（App 内可一键勾选）",
+    "在 Xposed 管理器中启用 HyperFlow 并勾选 6 项作用域（App 内可一键复制）",
+    "一个已关注作者（酷安 @翰德姆）的酷安账号，用于激活",
 )
 
-/** 法律与责任声明（精简为 3 条最关键项） */
-private val OB_LEGAL = listOf(
-    "仅供个人设备学习调试使用，禁止商业用途与二次分发",
-    "本模块会修改系统行为，可能不符合设备厂商服务条款，由此产生的后果由使用者自行承担",
-    "流转数据仅在同一小米账号的设备间传输，仅在本机处理与保存，不会上传至任何服务器",
-)
+// ---------------------------------------------------------------- 组件
 
-/** 单张功能卡片：色块图标 + 标题 + 一句说明 */
-@Composable
-private fun FeatureCard(f: ObFeature) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(f.tint),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                f.icon,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(
-                f.title,
-                style = MiuixTheme.textStyles.body2,
-                fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.9f)
-            )
-            Text(
-                f.desc,
-                style = MiuixTheme.textStyles.body2,
-                fontSize = 11.sp,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f)
-            )
-        }
-    }
-}
-
-/** 阶段1：协议说明（说明弹窗 + Miuix Checkbox 勾选 + 退出/继续） */
-@Composable
-private fun StageAgreement(
-    ctx: android.content.Context,
-    agreed: Boolean,
-    onAgree: (Boolean) -> Unit,
-    onNext: () -> Unit,
-    onExit: () -> Unit
-) {
-    Text(
-        "欢迎使用 HyperFlow",
-        fontSize = 17.sp,
-        fontWeight = FontWeight.SemiBold
-    )
-    Spacer(Modifier.height(6.dp))
-    Text(
-        "澎湃OS 互联通知流转增强",
-        style = MiuixTheme.textStyles.body2,
-        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f)
-    )
-    Spacer(Modifier.height(18.dp))
-
-    // 说明内容区：weight 弹性占位——内容长时可滚动，勾选/按钮固定底部不随滚动消失
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 300.dp)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        SectionTitle("它能做什么")
-        OB_FEATURES.forEach { f ->
-            FeatureCard(f)
-            Spacer(Modifier.height(6.dp))
-        }
-        Spacer(Modifier.height(14.dp))
-
-        SectionTitle("使用前需要")
-        OB_REQUIREMENTS.forEach { r ->
-            Text(
-                "· $r",
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f)
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-
-        SectionTitle("法律与责任声明")
-        OB_LEGAL.forEach { l ->
-            Text(
-                "· $l",
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f)
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // 更新渠道（酷安）
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                .clickable { openCoolapk(ctx) }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Filled.Info,
-                contentDescription = null,
-                modifier = Modifier.width(18.dp).height(18.dp),
-                tint = MiuixTheme.colorScheme.primary
-            )
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(
-                    "更新 / 反馈",
-                    style = MiuixTheme.textStyles.body2,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.8f)
-                )
-                Text(
-                    "酷安 @翰德姆（点击前往，问题反馈 / 关注）",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.primary
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-
-        Spacer(Modifier.height(14.dp))
-    }
-
-    // Miuix Checkbox + 勾选文案（小米风格勾选框）
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable { onAgree(!agreed) }
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Checkbox(
-            state = if (agreed) ToggleableState.On else ToggleableState.Off,
-            onClick = { onAgree(!agreed) }
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            "我已阅读并同意以上说明",
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-        )
-    }
-    Spacer(Modifier.height(12.dp))
-
-    // 按钮左右排布：左白（退出）/ 右蓝（继续），与参考弹窗一致
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Button(
-            onClick = onExit,
-            modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.buttonColors()
-        ) {
-            Text("退出")
-        }
-        Button(
-            enabled = agreed,
-            onClick = onNext,
-            modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.buttonColorsPrimary()
-        ) {
-            Text(if (agreed) "继续" else "请先勾选同意")
-        }
-    }
-}
-
-/** 阶段2：酷安互关卡片（跳过则进入阶段3 反馈提醒） */
-@Composable
-private fun StageCoolapk(
-    ctx: android.content.Context,
-    onDone: () -> Unit,
-    onSkip: () -> Unit
-) {
-    Text(
-        "来酷安关注作者",
-        fontSize = 17.sp,
-        fontWeight = FontWeight.SemiBold
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        "我是酷安@翰德姆，加个关注呗（会回关的哦，好友位有限，先到先得）\n" +
-                "更新、反馈、催更都在酷安，有问题随时来找我，\n" +
-                "咱们一起把 HyperFlow 做得更好~",
-        style = MiuixTheme.textStyles.body2,
-        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f),
-        textAlign = TextAlign.Center
-    )
-    Spacer(Modifier.height(26.dp))
-
-    // 按钮左右排布：左白（跳过）/ 右蓝（去酷安），与参考弹窗一致
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Button(
-            onClick = onSkip,
-            modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.buttonColors()
-        ) {
-            Text("算了，先跳过")
-        }
-        Button(
-            onClick = {
-                openCoolapk(ctx)
-                onDone()
-            },
-            modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.buttonColorsPrimary()
-        ) {
-            Text("去酷安看看")
-        }
-    }
-}
-
-/** 阶段4：反馈提醒卡片（跳过酷安后提示后期如何找到作者；"我知道了"需等待 10s 才可点） */
-@Composable
-private fun StageFeedback(
-    ctx: android.content.Context,
-    onDone: () -> Unit
-) {
-    var countdown by remember { mutableIntStateOf(5) }
-    LaunchedEffect(Unit) {
-        while (countdown > 0) {
-            kotlinx.coroutines.delay(1000)
-            countdown--
-        }
-    }
-    Text(
-        "后期反馈去哪里",
-        fontSize = 17.sp,
-        fontWeight = FontWeight.SemiBold
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        "后期遇到任何问题，欢迎来酷安找作者反馈——\n" +
-                "更新、反馈、催更都在酷安，咱们一起把 HyperFlow 做得更好~",
-        style = MiuixTheme.textStyles.body2,
-        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f),
-        textAlign = TextAlign.Center
-    )
-    Spacer(Modifier.height(26.dp))
-
-    // 按钮左右排布：左白（我知道了，倒计时内点击弹提示）/ 右蓝（我现在关注，随时可点）
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Button(
-            onClick = {
-                if (countdown > 0) {
-                    android.widget.Toast.makeText(
-                        ctx,
-                        "$countdown 秒后才可以点击，不妨去酷安关注下作者",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    onDone()
-                }
-            },
-            modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.buttonColors()
-        ) {
-            Text("我知道了")
-        }
-        Button(
-            onClick = {
-                openCoolapk(ctx)
-                onDone()
-            },
-            modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.buttonColorsPrimary()
-        ) {
-            Text("我现在关注")
-        }
-    }
-}
-
-/** 小节标题 */
 @Composable
 private fun SectionTitle(text: String) {
     Text(
         text,
-        style = MiuixTheme.textStyles.body2,
-        fontWeight = FontWeight.Medium,
-        color = MiuixTheme.colorScheme.primary
+        fontSize = 26.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MiuixTheme.colorScheme.onBackground
     )
-    Spacer(Modifier.height(4.dp))
 }
 
-/** 打开酷安主页 */
-private fun openCoolapk(ctx: android.content.Context) {
-    runCatching {
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.coolapk.com/u/4112338"))
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(i)
+/** 欢迎页功能大卡片 */
+@Composable
+private fun FeatureCard(f: ObFeature) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                f.title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                f.desc,
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            )
+        }
+    }
+}
+
+/** 协议页条目卡片：标题 + 若干条 */
+@Composable
+private fun BulletCard(title: String, items: List<String>) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(8.dp))
+            items.forEach { line ->
+                Row(Modifier.padding(bottom = 6.dp)) {
+                    Box(
+                        Modifier
+                            .padding(top = 7.dp)
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.3f))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        line,
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 拉起酷安打开作者主页；没有酷安就用浏览器。 */
+private fun openAuthor(ctx: Context) {
+    val url = DemuActivation.AUTHOR_COOLAPK
+    val toCoolapk = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        setPackage("com.coolapk.market")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val ok = runCatching { ctx.startActivity(toCoolapk) }.isSuccess
+    if (!ok) {
+        runCatching {
+            ctx.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 }

@@ -70,8 +70,8 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier) {
         }
     }
 
-    // 1.1.0 #69：隐私说明弹窗（口径：小米原生通道，App不联网不上传）
-    var showPrivacy by remember { mutableStateOf(false) }
+    /* 1.2.0：取消激活确认弹窗（隐私说明已并入独立的《用户协议与隐私政策》页） */
+    var showDeactivate by remember { mutableStateOf(false) }
 
     // v0.5.12：滚动 → 全局 tick（驱动玻璃 backdrop 重录）
     val sScroll = rememberScrollState()
@@ -282,31 +282,57 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier) {
                     onClick = { MainHolder.onOpenLicenses() }
                 )
                 ArrowPreference(
-                    title = "隐私说明",
-                    onClick = { showPrivacy = true }
+                    title = "用户协议与隐私政策",
+                    summary = "v${com.hyperflowplus.demu.HyperFlowAgreement.VERSION} · " +
+                            "查看完整条款与数据说明",
+                    onClick = { MainHolder.onOpenAgreement() }
+                )
+                /* 1.2.0：激活信息与取消激活。协议第七条承诺了这个入口，必须真的能点。 */
+                ArrowPreference(
+                    title = "激活状态",
+                    summary = if (com.hyperflowplus.demu.DemuActivation.isActivated(context))
+                        "已激活：" + (com.hyperflowplus.demu.DemuActivation.coolapkName(context) ?: "")
+                    else "未激活",
+                    onClick = { showDeactivate = true }
                 )
             }
         }
-        // 隐私说明弹窗：详细文字 + 中间大按钮"知道了"
-        if (showPrivacy) {
+
+        /* 取消激活确认：清本地标记并停止后续上报，不清服务端已有记录（协议里说明需私信删除） */
+        if (showDeactivate) {
             HyperDialog(
-                show = showPrivacy,
-                title = "隐私说明",
-                onDismiss = { showPrivacy = false }
+                show = showDeactivate,
+                title = "取消激活",
+                onDismiss = { showDeactivate = false }
             ) {
                 Text(
-                    "本应用的所有流转数据均通过小米互联系统原生通道在本机处理，" +
-                    "App 本身不联网、不上传任何数据。短信/通知仅在您开启相应功能时" +
-                    "于本机读取与保存，可随时关闭或删除。",
+                    if (com.hyperflowplus.demu.DemuActivation.isActivated(context))
+                        "将清除本机的激活标记，此后不再向服务器上报任何设备信息。\n" +
+                                "服务端已上传的历史记录不会随之删除，需要删除请酷安私信 @翰德姆。\n" +
+                                "清除后需要重新填写酷安昵称才能再次激活。"
+                    else
+                        "当前未激活。你可以回到引导页完成激活，或直接使用。",
                     color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                     modifier = Modifier.padding(bottom = 20.dp)
                 )
-                // 大按钮居中
-                Button(
-                    onClick = { showPrivacy = false },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("知道了")
+                if (com.hyperflowplus.demu.DemuActivation.isActivated(context)) {
+                    Button(
+                        onClick = {
+                            com.hyperflowplus.demu.DemuActivation.deactivate(context)
+                            showDeactivate = false
+                            Toast.makeText(context, "已取消激活", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("确认取消激活")
+                    }
+                } else {
+                    Button(
+                        onClick = { showDeactivate = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("知道了")
+                    }
                 }
             }
         }
@@ -325,6 +351,7 @@ object MainHolder {
     var onCheckUpdate: () -> Unit = {}
     var onOpenUpdater: () -> Unit = {}
     var onOpenLicenses: () -> Unit = {}
+    var onOpenAgreement: () -> Unit = {}
     var onOpenLogs: () -> Unit = {}
     var onOpenTheme: () -> Unit = {}
     var onReopenOnboarding: () -> Unit = {}
