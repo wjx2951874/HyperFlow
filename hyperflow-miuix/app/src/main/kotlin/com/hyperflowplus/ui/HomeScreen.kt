@@ -270,7 +270,7 @@ echo ==END""") }.getOrNull()
         if (fwActive && !fw.systemScoped) add("系统框架")
         if (fwActive && !fw.milinkScoped) add("小米互联服务")
         if (fwActive && needTrust && !fw.trustScoped) add("妙享直通（信任服务）")
-    }.joinToString("、").ifEmpty { "未同步，点「重新检测」刷新" }
+    }.joinToString("、").ifEmpty { "读取不到作用域，请点右侧「重新检测」" }
     // LSPosed 模块三态：0=未连接（模块被禁用/service 断开）红；
     // 1=已启用但推荐作用域不全 黄；3=启用+作用域全 绿
     val lspModuleState = when {
@@ -503,7 +503,7 @@ echo ==END""") }.getOrNull()
                         EnvDetailRow("Root 环境", rootEnvOk, "已授予（KernelSU/Magisk/APatch）" to "未授予 Root 权限")
                         EnvDetailRow3("LSPosed 模块", lspModuleState, Triple(
                             "已启用 + 所需作用域就绪",
-                            "已启用，还缺作用域：$missingScopeText",
+                            "还没勾：$missingScopeText（在 LSPosed 里勾上后点「重新检测」）",
                             "未连接 LSPosed（模块未启用）"))
                         EnvDetailRow("小米互联服务", milinkOk, "服务正常" to "未安装小米互联服务")
                     }
@@ -566,7 +566,7 @@ echo ==END""") }.getOrNull()
                 ) {
                     Column(Modifier.padding(horizontal = 8.dp)) {
                         EnvItemRow("Root 环境", rootEnvOk, "已授予（KernelSU/Magisk/APatch）" to "未授予 Root 权限", GuideType.ROOT) { solveItem = "Root 环境" to GuideType.ROOT }
-                        EnvItemRow3("LSPosed 模块", lspModuleState, Triple("已启用 + 推荐作用域就绪", "已启用，还缺作用域：$missingScopeText", "未连接 LSPosed（模块未启用）"), GuideType.LSPOSED) { solveItem = "LSPosed 模块" to GuideType.LSPOSED }
+                        EnvItemRow3("LSPosed 模块", lspModuleState, Triple("已启用 + 推荐作用域就绪", "还没勾：$missingScopeText", "未连接 LSPosed（模块未启用）"), GuideType.LSPOSED) { solveItem = "LSPosed 模块" to GuideType.LSPOSED }
                         EnvItemRow("小米互联服务", milinkOk, "服务正常" to "未安装小米互联服务", GuideType.MILINK) { solveItem = "小米互联服务" to GuideType.MILINK }
                     }
                 }
