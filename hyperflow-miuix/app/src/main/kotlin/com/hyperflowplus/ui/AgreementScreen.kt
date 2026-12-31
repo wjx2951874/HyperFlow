@@ -17,8 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hyperflowplus.demu.AgreementDoc
 import com.hyperflowplus.demu.HyperFlowAgreement
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -45,7 +43,8 @@ fun AgreementScreen(
 ) {
     BackHandler { onBack() }
 
-    /* 背景跟随 App 主题（AMOLED 即纯黑），卡片靠主题色阶区分层次 */
+    /* 背景跟随 App 主题（AMOLED 即纯黑）。长文页不再用大色块卡片包全文：
+     * 一块浅灰/深灰压在纯色底上，无论浅色还是纯黑下都显得突兀，正文直接排在背景上更干净 */
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -83,14 +82,8 @@ fun AgreementScreen(
             )
             Spacer(Modifier.height(18.dp))
 
-            /* 全文一张卡，章与章之间靠留白分节 */
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.defaultColors(
-                    color = MiuixTheme.colorScheme.surfaceContainerHigh,
-                ),
-            ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+            /* 全文直接排版，章与章之间靠留白分节 */
+            Column {
                     doc.sections.forEachIndexed { index, section ->
                         if (index > 0) Spacer(Modifier.height(22.dp))
                         Text(
@@ -114,7 +107,6 @@ fun AgreementScreen(
                                 )
                             }
                     }
-                }
             }
 
             Spacer(Modifier.height(14.dp))

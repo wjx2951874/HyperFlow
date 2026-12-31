@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -321,19 +322,27 @@ private fun StepPage(
  * AMOLED 纯黑主题下 background 与 surface 都是纯黑，默认 Card 会完全看不见，
  * 这里在该模式下改用略亮的中性色，保证卡片边界成立。
  */
+private val CARD_CORNER = 16.dp
+
 @Composable
 private fun AppCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    /* 卡片用主题的容器色阶（AMOLED 下 0xFF111111，纯中性灰）：比 background 亮一档就有边界，
-     * 但不能用最高档 1C1C1E —— 那个偏蓝灰，压在纯黑底上色相不统一，看着像两块拼起来的 */
+    /* 卡片与背景同色，只靠一圈 1dp 细描边划出边界：
+     * 填色卡片不管取哪一档色阶，浅色下是灰块、纯黑下是亮块，压在纯色底上都显得突兀；
+     * 用线条定边界就没有"两层颜色"的问题，形状也还在 */
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 1.dp,
+                color = MiuixTheme.colorScheme.outline,
+                shape = RoundedCornerShape(CARD_CORNER),
+            ),
+        cornerRadius = CARD_CORNER,
         onClick = onClick,
-        colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.surfaceContainerHigh,
-        ),
+        colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface),
         content = content,
     )
 }
