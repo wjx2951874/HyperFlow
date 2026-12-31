@@ -92,7 +92,7 @@ fun GuideScreen(type: GuideType, onBack: () -> Unit) {
                             GuideStep("4", "重启设备后返回本页重新检测")
                         }
                         GuideType.MODULE_SCOPE -> {
-                            GuideText("本模块需要：①在 Xposed 管理器中启用 HyperFlow；②勾选全部 6 项推荐作用域（小米互联服务、妙享直通、小米互传服务进程、电话界面、系统框架）。本 App 自身无需被勾选。")
+                            GuideText("本模块需要：①在 LSPosed 里启用 HyperFlow；②把下面 6 项作用域全部勾上：com.milink.service（小米互联服务）、com.xiaomi.trustservice（妙享直通）、com.xiaomi.mirror（跨屏协同）、com.android.incallui（电话）、android 与 system（系统框架）。本 App 自身无需被勾选。")
                             Spacer(Modifier.height(10.dp))
                             GuideStep("1", "点击下方按钮，自动写入启用 + 勾选配置")
                             GuideStep("2", "重启设备让配置生效")

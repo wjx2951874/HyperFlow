@@ -238,8 +238,21 @@ echo ==END""") }.getOrNull()
     val fw = com.hyperflowplus.ModuleFrameworkState.snapshot.value
     val fwActive = fw.active
     // 按开关动态要求作用域：妙享直通开启时额外要求 com.xiaomi.trustservice（授权盘自动填/免预填捕获）
-    val needTrust = state.cfg.optBoolean("silent_auth", false)
+    // 该机型没有 com.xiaomi.trustservice 时（新系统把它并进互联服务），不能把它算作"必勾"，
+    // 否则用户勾满可见列表也永远换不到绿，只能卡在黄灯循环里。
+    val trustPkgExists = remember {
+        runCatching {
+            ctx.packageManager.getPackageInfo("com.xiaomi.trustservice", 0)
+        }.isSuccess
+    }
+    val needTrust = state.cfg.optBoolean("silent_auth", false) && trustPkgExists
     val scopeReadyFull = fw.scopeReadyFor(needTrust)
+    // 黄灯时明确指出缺哪一项，不再笼统说"推荐作用域未勾选全"
+    val missingScopeText = buildList {
+        if (fwActive && !fw.systemScoped) add("系统框架")
+        if (fwActive && !fw.milinkScoped) add("小米互联服务")
+        if (fwActive && needTrust && !fw.trustScoped) add("妙享直通（信任服务）")
+    }.joinToString("、").ifEmpty { "未同步，点「重新检测」刷新" }
     // LSPosed 模块三态：0=未连接（模块被禁用/service 断开）红；
     // 1=已启用但推荐作用域不全 黄；3=启用+作用域全 绿
     val lspModuleState = when {
@@ -472,8 +485,7 @@ echo ==END""") }.getOrNull()
                         EnvDetailRow("Root 环境", rootEnvOk, "已授予（KernelSU/Magisk/APatch）" to "未授予 Root 权限")
                         EnvDetailRow3("LSPosed 模块", lspModuleState, Triple(
                             "已启用 + 所需作用域就绪",
-                            if (needTrust) "已启用但作用域未勾选全（妙享直通需勾选：系统框架 / 小米互联 / 信任服务）"
-                            else "已启用但推荐作用域未勾选全（系统框架 / 小米互联）",
+                            "已启用，还缺作用域：$missingScopeText",
                             "未连接 LSPosed（模块未启用）"))
                         EnvDetailRow("小米互联服务", milinkOk, "服务正常" to "未安装小米互联服务")
                     }
@@ -536,7 +548,7 @@ echo ==END""") }.getOrNull()
                 ) {
                     Column(Modifier.padding(horizontal = 8.dp)) {
                         EnvItemRow("Root 环境", rootEnvOk, "已授予（KernelSU/Magisk/APatch）" to "未授予 Root 权限", GuideType.ROOT) { solveItem = "Root 环境" to GuideType.ROOT }
-                        EnvItemRow3("LSPosed 模块", lspModuleState, Triple("已启用 + 推荐作用域就绪", "已启用但推荐作用域未勾选全", "未连接 LSPosed（模块未启用）"), GuideType.LSPOSED) { solveItem = "LSPosed 模块" to GuideType.LSPOSED }
+                        EnvItemRow3("LSPosed 模块", lspModuleState, Triple("已启用 + 推荐作用域就绪", "已启用，还缺作用域：$missingScopeText", "未连接 LSPosed（模块未启用）"), GuideType.LSPOSED) { solveItem = "LSPosed 模块" to GuideType.LSPOSED }
                         EnvItemRow("小米互联服务", milinkOk, "服务正常" to "未安装小米互联服务", GuideType.MILINK) { solveItem = "小米互联服务" to GuideType.MILINK }
                     }
                 }

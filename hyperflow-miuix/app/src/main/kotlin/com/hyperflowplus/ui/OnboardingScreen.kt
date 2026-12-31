@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,6 +67,7 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -232,9 +234,10 @@ fun OnboardingScreen(state: HFState) {
                     },
                     primaryText = when (step) {
                         STEP_TERMS -> "继续"
-                        STEP_ACTIVATE -> if (busy) "正在核对粉丝列表…" else "激活并进入"
+                        STEP_ACTIVATE -> if (busy) "正在校验" else "激活并进入"
                         else -> "开始使用"
                     },
+                    primaryLoading = step == STEP_ACTIVATE && busy,
                     onBack = { step -= 1 },
                     onPrimary = {
                         when (step) {
@@ -366,6 +369,7 @@ private fun OnboardingControls(
     primaryText: String,
     onBack: () -> Unit,
     onPrimary: () -> Unit,
+    primaryLoading: Boolean = false,
 ) {
     Column(
         modifier = Modifier
@@ -392,6 +396,17 @@ private fun OnboardingControls(
                 modifier = Modifier.weight(1f),
                 minHeight = 48.dp,
             ) {
+                /* 加载态用 Miuix 自带的环形指示器（带环绕小点），与账户登录界面的加载观感一致；
+                 * 文案收成四个字，按钮里不会再折成两行 */
+                if (primaryLoading) {
+                    InfiniteProgressIndicator(
+                        color = Color.White,
+                        size = 18.dp,
+                        strokeWidth = 2.dp,
+                        orbitingDotSize = 3.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(primaryText)
             }
         }
