@@ -326,13 +326,13 @@ private fun AppCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    /* 卡片用主题自带的最高容器色阶：纯黑背景下 surface 与 background 同色会消失，
-     * 这个色阶由主题定义（AMOLED 下即 1C1C1E），不是手写色值 */
+    /* 卡片用主题的容器色阶（AMOLED 下 0xFF111111，纯中性灰）：比 background 亮一档就有边界，
+     * 但不能用最高档 1C1C1E —— 那个偏蓝灰，压在纯黑底上色相不统一，看着像两块拼起来的 */
     Card(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
         colors = CardDefaults.defaultColors(
-            color = MiuixTheme.colorScheme.surfaceContainerHighest,
+            color = MiuixTheme.colorScheme.surfaceContainerHigh,
         ),
         content = content,
     )

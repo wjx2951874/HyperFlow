@@ -87,7 +87,7 @@ fun AgreementScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.defaultColors(
-                    color = MiuixTheme.colorScheme.surfaceContainerHighest,
+                    color = MiuixTheme.colorScheme.surfaceContainerHigh,
                 ),
             ) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
