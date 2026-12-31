@@ -110,7 +110,12 @@ fun OnboardingScreen(state: HFState) {
      * 不能拿"已同意过协议"当前置条件 —— 覆盖安装会保留旧 prefs，一进来就跳到激活页。 */
     var step by remember {
         mutableIntStateOf(
-            if (DemuActivation.isActivated(context)) STEP_DONE else STEP_WELCOME
+            /* 协议升级后，已激活用户也要先看一遍新版本再进主界面（9.1 承诺过） */
+            when {
+                DemuActivation.isActivated(context) && !DemuActivation.hasAgreed(context) -> STEP_TERMS
+                DemuActivation.isActivated(context) -> STEP_DONE
+                else -> STEP_WELCOME
+            }
         )
     }
     /* 条款页与激活页各有一个勾选，跟提权项目一致：两处都要用户亲自确认 */

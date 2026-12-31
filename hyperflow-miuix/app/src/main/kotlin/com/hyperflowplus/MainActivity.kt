@@ -235,7 +235,8 @@ fun HyperFlowApp() {
         LaunchedEffect(Unit) {
             val ctx = state.ctx
             state.showOnboarding = !state.firstRunDone ||
-                    (ctx != null && !com.hyperflowplus.demu.DemuActivation.isActivated(ctx))
+                    (ctx != null && (!com.hyperflowplus.demu.DemuActivation.isActivated(ctx) ||
+                            !com.hyperflowplus.demu.DemuActivation.hasAgreed(ctx)))
         }
 
         // 1.2.0：启动时静默复核激活状态 + 每日一次心跳上报
