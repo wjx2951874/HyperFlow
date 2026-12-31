@@ -104,13 +104,11 @@ fun OnboardingScreen(state: HFState) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
 
+    /* 起点固定为欢迎页：只有"已激活"才直接收尾。
+     * 不能拿"已同意过协议"当前置条件 —— 覆盖安装会保留旧 prefs，一进来就跳到激活页。 */
     var step by remember {
         mutableIntStateOf(
-            when {
-                !DemuActivation.hasAgreed(context) -> STEP_WELCOME
-                !DemuActivation.isActivated(context) -> STEP_ACTIVATE
-                else -> STEP_DONE
-            }
+            if (DemuActivation.isActivated(context)) STEP_DONE else STEP_WELCOME
         )
     }
     /* 条款页与激活页各有一个勾选，跟提权项目一致：两处都要用户亲自确认 */
@@ -201,11 +199,15 @@ fun OnboardingScreen(state: HFState) {
                             checked = termsChecked,
                             onCheckedChange = { termsChecked = it },
                         )
-                        Spacer(Modifier.height(4.dp))
-                        TextButton(
+                        Spacer(Modifier.height(2.dp))
+                        /* 入口做成行内蓝色文字，而不是一整条大按钮 */
+                        Text(
                             text = "查看完整《用户协议与隐私政策》",
-                            onClick = { showAgreement = true },
-                            modifier = Modifier.fillMaxWidth(),
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .padding(start = 6.dp, top = 8.dp)
+                                .clickable { showAgreement = true },
                         )
                     }
 
@@ -410,7 +412,9 @@ private fun WelcomePage(onContinue: () -> Unit) {
                 Image(
                     bitmap = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(96.dp),
+                    modifier = Modifier
+                        .size(96.dp)
+                        .clip(RoundedCornerShape(26.dp)),
                 )
             }
             Spacer(Modifier.height(22.dp))
@@ -778,7 +782,9 @@ private fun CenteredFinish() {
             Image(
                 bitmap = icon,
                 contentDescription = null,
-                modifier = Modifier.size(88.dp),
+                modifier = Modifier
+                    .size(88.dp)
+                    .clip(RoundedCornerShape(24.dp)),
             )
         }
         Spacer(Modifier.height(22.dp))
