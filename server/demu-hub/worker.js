@@ -19,7 +19,6 @@ const PRODUCT_NAME = {
 };
 
 const SESSION_DAYS = 7;
-const PBKDF2_ITERS = 100000;
 
 export default {
   async scheduled(event, env) {
@@ -42,7 +41,7 @@ export default {
     if (path === '/api/auth/login' && req.method === 'POST') return login(req, env);
     if (path === '/api/auth/logout' && req.method === 'POST') return logout(req, env);
     if (path === '/api/auth/me') return withUser(req, env, (u) => json({ ok: true, user: pubUser(u) }));
-    if (path === '/api/auth/password' && req.method === 'POST') return withUser(req, env, (u) => changePassword(req, env, u));
+    // 密码统一在账户中心改，这里不提供
 
     // ---- 后台数据（需登录）
     if (path === '/api/admin/overview') return withUser(req, env, (u) => overview(env, url, u));
@@ -53,9 +52,7 @@ export default {
     if (path === '/api/admin/fans') return withUser(req, env, (u) => fansList(env, url, u));
     if (path === '/api/admin/fans/refresh' && req.method === 'POST')
       return withUser(req, env, (u) => refreshFans(env, u));
-    if (path === '/api/admin/accounts') {
-      return withUser(req, env, (u) => accounts(req, env, url, u));
-    }
+    if (path === '/api/admin/portal') return withUser(req, env, (u) => portal(req, env, url, u));
 
     if (path === '/admin' || path === '/') return html();
     return json({ ok: false, error: 'not found' }, 404);
@@ -179,23 +176,19 @@ async function verify(req, env) {
   });
 }
 
-/* ---------------- 账号体系 ---------------- */
-function hex(buf) {
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-function randHex(n = 16) {
-  const a = new Uint8Array(n);
-  crypto.getRandomValues(a);
-  return hex(a);
-}
-async function hashPass(pass, salt) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: enc.encode(salt), iterations: PBKDF2_ITERS, hash: 'SHA-256' },
-    key, 256
-  );
-  return hex(bits);
+/* ---------------- 账号体系：直接接 Demu 账户（account.handemu.com） ----------------
+ * 密码由 Demu 账户中心校验，本后台不存任何密码。
+ * 权限：Demu 账户的 is_admin=1 → 超级管理员；其余账户需在 portal_users 里被授权才能进。
+ */
+function pubUser(u) {
+  return {
+    username: u.username,
+    display: u.nickname || u.username,
+    role: u.role,
+    products: u.products || 'all',
+    demu_id: u.demu_id,
+    is_admin: !!u.is_admin,
+  };
 }
 function cookieOf(req, name) {
   const c = req.headers.get('cookie') || '';
@@ -205,14 +198,41 @@ function cookieOf(req, name) {
   }
   return '';
 }
-function pubUser(u) {
-  return {
-    username: u.username,
-    display: u.display_name || u.username,
-    role: u.role,
-    products: u.products || 'all',
-    must_change: !!u.must_change,
-  };
+function randHex(n = 16) {
+  const a = new Uint8Array(n);
+  crypto.getRandomValues(a);
+  return [...a].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* 调 Demu 账户中心：登录取 token，再用 token 取账户资料（含 is_admin） */
+async function demuAuth(env, identifier, password) {
+  if (!env.AUTH) return { error: '后台没绑定账户服务' };
+  let r;
+  try {
+    r = await env.AUTH.fetch('https://auth.internal/api/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier, password }),
+    });
+  } catch (e) {
+    return { error: '账户服务连接失败' };
+  }
+  const d = await r.json().catch(() => null);
+  if (!d || !d.token) return { error: (d && (d.detail || d.message)) || '账号或密码错误' };
+
+  const me = await env.AUTH.fetch('https://auth.internal/api/auth/me', {
+    headers: { Authorization: 'Bearer ' + d.token },
+  });
+  const u = await me.json().catch(() => null);
+  if (!u || !u.id) return { error: '读取账户资料失败' };
+  return { user: u, token: d.token };
+}
+
+async function resolveRole(env, u) {
+  if (u.is_admin) return { role: 'super', products: 'all' };
+  const p = await env.DB.prepare('SELECT role,products FROM portal_users WHERE demu_id = ?').bind(u.id).first();
+  if (!p) return null;
+  return { role: p.role === 'super' ? 'super' : 'viewer', products: p.products || 'all' };
 }
 
 async function currentUser(req, env) {
@@ -224,9 +244,14 @@ async function currentUser(req, env) {
     await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run().catch(() => {});
     return null;
   }
-  const a = await env.DB.prepare('SELECT * FROM accounts WHERE username = ?').bind(s.username).first();
-  if (!a || a.disabled) return null;
-  return a;
+  return {
+    username: s.username,
+    nickname: s.nickname || s.username,
+    role: s.role || 'viewer',
+    products: s.products || 'all',
+    demu_id: s.demu_id,
+    is_admin: s.role === 'super',
+  };
 }
 
 async function withUser(req, env, fn) {
@@ -242,9 +267,9 @@ function isSuper(u) {
 async function login(req, env) {
   let b;
   try { b = await req.json(); } catch { return json({ ok: false, error: '参数错误' }, 400); }
-  const username = String(b.username || '').trim();
+  const identifier = String(b.identifier || b.username || '').trim();
   const password = String(b.password || '');
-  if (!username || !password) return json({ ok: false, error: '请输入账号和密码' }, 400);
+  if (!identifier || !password) return json({ ok: false, error: '请输入账户和密码' }, 400);
 
   const ip = req.headers.get('cf-connecting-ip') || '';
   const since = Date.now() - 10 * 60000;
@@ -252,24 +277,29 @@ async function login(req, env) {
     .bind(since, ip).first();
   if ((fails?.c || 0) >= 8) return json({ ok: false, error: '失败次数过多，请 10 分钟后再试' }, 429);
 
-  const a = await env.DB.prepare('SELECT * FROM accounts WHERE username = ?').bind(username).first();
-  const good = a && !a.disabled && (await hashPass(password, a.salt)) === a.pass_hash;
-  if (!good) {
-    await env.DB.prepare('INSERT INTO login_fails(ip,ts,username) VALUES (?,?,?)').bind(ip, Date.now(), username).run()
+  const r = await demuAuth(env, identifier, password);
+  if (r.error) {
+    await env.DB.prepare('INSERT INTO login_fails(ip,ts,username) VALUES (?,?,?)').bind(ip, Date.now(), identifier).run()
       .catch(() => {});
-    return json({ ok: false, error: '账号或密码不对' }, 401);
+    return json({ ok: false, error: r.error }, 401);
   }
+
+  const perm = await resolveRole(env, r.user);
+  if (!perm) return json({ ok: false, error: '这个账户没有后台权限，请让超级管理员开通' }, 403);
 
   const token = randHex(32);
   const exp = Date.now() + SESSION_DAYS * 86400000;
   await env.DB.prepare(
-    'INSERT INTO sessions(token,username,created_at,expires_at,ip,ua) VALUES (?,?,?,?,?,?)'
-  ).bind(token, username, Date.now(), exp, ip, (req.headers.get('user-agent') || '').slice(0, 200)).run();
-  await env.DB.prepare('UPDATE accounts SET last_login = ? WHERE username = ?').bind(Date.now(), username).run();
+    'INSERT INTO sessions(token,username,demu_id,nickname,role,products,created_at,expires_at,ip,ua) VALUES (?,?,?,?,?,?,?,?,?,?)'
+  ).bind(token, r.user.username, r.user.id, r.user.nickname || r.user.username, perm.role, perm.products,
+    Date.now(), exp, ip, (req.headers.get('user-agent') || '').slice(0, 200)).run();
   await env.DB.prepare('DELETE FROM login_fails WHERE ip = ?').bind(ip).run().catch(() => {});
 
   const cookie = `hub_session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}`;
-  return json({ ok: true, user: pubUser(a) }, 200, { 'set-cookie': cookie });
+  return json({
+    ok: true,
+    user: pubUser({ ...r.user, role: perm.role, products: perm.products, demu_id: r.user.id }),
+  }, 200, { 'set-cookie': cookie });
 }
 
 async function logout(req, env) {
@@ -280,90 +310,45 @@ async function logout(req, env) {
   });
 }
 
-async function changePassword(req, env, u) {
-  let b;
-  try { b = await req.json(); } catch { return json({ ok: false, error: '参数错误' }, 400); }
-  const oldPass = String(b.old || '');
-  const next = String(b.next || '');
-  if (next.length < 6) return json({ ok: false, error: '新密码至少 6 位' }, 400);
-  if ((await hashPass(oldPass, u.salt)) !== u.pass_hash) return json({ ok: false, error: '当前密码不对' }, 400);
-  const salt = randHex(16);
-  const ph = await hashPass(next, salt);
-  await env.DB.prepare('UPDATE accounts SET pass_hash = ?, salt = ?, must_change = 0 WHERE username = ?')
-    .bind(ph, salt, u.username).run();
-  // 改密后踢掉其它会话
-  const token = cookieOf(req, 'hub_session');
-  await env.DB.prepare('DELETE FROM sessions WHERE username = ? AND token != ?').bind(u.username, token).run()
-    .catch(() => {});
-  return json({ ok: true });
-}
-
-/* 账号管理（仅 super） */
-async function accounts(req, env, url, u) {
-  if (!isSuper(u)) return json({ ok: false, error: '只有超级管理员可以管理账号' }, 403);
+/* 后台访问授权（仅 super）：谁能进后台，以及角色 */
+async function portal(req, env, url, u) {
+  if (!isSuper(u)) return json({ ok: false, error: '只有超级管理员可以管理权限' }, 403);
 
   if (req.method === 'GET') {
-    const r = await env.DB.prepare(
-      'SELECT username,display_name,role,products,created_at,last_login,must_change,disabled FROM accounts ORDER BY role, username'
-    ).all();
-    return json({ ok: true, accounts: r.results || [] });
+    // Demu 账户总览（直读账户库，只读）
+    let accounts = [];
+    if (env.AUTHDB) {
+      const r = await env.AUTHDB.prepare(
+        'SELECT id,username,nickname,is_admin,status FROM users ORDER BY is_admin DESC, id ASC LIMIT 200'
+      ).all();
+      accounts = r.results || [];
+    }
+    const g = await env.DB.prepare('SELECT demu_id,username,nickname,role,products,added_at FROM portal_users').all();
+    const granted = {};
+    for (const x of g.results || []) granted[x.demu_id] = x;
+    return json({ ok: true, accounts, granted });
   }
 
   let b;
   try { b = await req.json(); } catch { return json({ ok: false, error: '参数错误' }, 400); }
   const action = String(b.action || '');
+  const id = Number(b.demu_id);
 
-  if (action === 'create') {
-    const username = String(b.username || '').trim();
-    const password = String(b.password || '');
-    if (!username) return json({ ok: false, error: '请填写账号' }, 400);
-    if (password.length < 6) return json({ ok: false, error: '密码至少 6 位' }, 400);
-    const exists = await env.DB.prepare('SELECT 1 FROM accounts WHERE username = ?').bind(username).first();
-    if (exists) return json({ ok: false, error: '账号已存在' }, 400);
-    const salt = randHex(16);
-    const ph = await hashPass(password, salt);
+  if (action === 'grant') {
+    if (!env.AUTHDB || !id) return json({ ok: false, error: '缺少账户' }, 400);
+    const acc = await env.AUTHDB.prepare('SELECT id,username,nickname FROM users WHERE id = ?').bind(id).first();
+    if (!acc) return json({ ok: false, error: '账户不存在' }, 400);
     await env.DB.prepare(
-      'INSERT INTO accounts(username,pass_hash,salt,role,display_name,products,created_at,must_change,disabled) VALUES (?,?,?,?,?,?,?,1,0)'
-    ).bind(username, ph, salt, b.role === 'super' ? 'super' : 'admin',
-      String(b.display || username), String(b.products || 'all'), Date.now()).run();
+      `INSERT INTO portal_users(demu_id,username,nickname,role,products,added_at,added_by) VALUES (?,?,?,?,?,?,?)
+       ON CONFLICT(demu_id) DO UPDATE SET role=excluded.role, products=excluded.products`
+    ).bind(id, acc.username, acc.nickname || acc.username, b.role === 'super' ? 'super' : 'viewer',
+      String(b.products || 'all'), Date.now(), u.username).run();
     return json({ ok: true });
   }
 
-  if (action === 'reset') {
-    const username = String(b.username || '');
-    const password = String(b.password || '');
-    if (password.length < 6) return json({ ok: false, error: '密码至少 6 位' }, 400);
-    const salt = randHex(16);
-    const ph = await hashPass(password, salt);
-    await env.DB.prepare('UPDATE accounts SET pass_hash = ?, salt = ?, must_change = 1 WHERE username = ?')
-      .bind(ph, salt, username).run();
-    await env.DB.prepare('DELETE FROM sessions WHERE username = ?').bind(username).run().catch(() => {});
-    return json({ ok: true });
-  }
-
-  if (action === 'update') {
-    const username = String(b.username || '');
-    if (username === u.username && b.role && b.role !== 'super') {
-      return json({ ok: false, error: '不能把自己降级' }, 400);
-    }
-    await env.DB.prepare(
-      'UPDATE accounts SET role = ?, display_name = ?, products = ?, disabled = ? WHERE username = ?'
-    ).bind(
-      b.role === 'super' ? 'super' : 'admin',
-      String(b.display || username),
-      String(b.products || 'all'),
-      b.disabled ? 1 : 0,
-      username
-    ).run();
-    if (b.disabled) await env.DB.prepare('DELETE FROM sessions WHERE username = ?').bind(username).run().catch(() => {});
-    return json({ ok: true });
-  }
-
-  if (action === 'delete') {
-    const username = String(b.username || '');
-    if (username === u.username) return json({ ok: false, error: '不能删自己' }, 400);
-    await env.DB.prepare('DELETE FROM accounts WHERE username = ?').bind(username).run();
-    await env.DB.prepare('DELETE FROM sessions WHERE username = ?').bind(username).run().catch(() => {});
+  if (action === 'revoke') {
+    await env.DB.prepare('DELETE FROM portal_users WHERE demu_id = ?').bind(id).run();
+    await env.DB.prepare('DELETE FROM sessions WHERE demu_id = ?').bind(id).run().catch(() => {});
     return json({ ok: true });
   }
 
@@ -714,17 +699,18 @@ function renderLogin(msg){
   $('#app').innerHTML=\`
   <div class="login">
     <h1>Demu 控制台</h1>
-    <div class="sub">用账号登录，不再需要访问密钥</div>
-    <input id="u" placeholder="账号" autocomplete="username">
-    <input id="p" type="password" placeholder="密码" autocomplete="current-password">
+    <div class="sub">用你的 Demu 账户登录</div>
+    <input id="u" placeholder="用户名 / 邮箱" autocomplete="username">
+    <input id="p" type="password" placeholder="账户密码" autocomplete="current-password">
     <button onclick="doLogin()">登录</button>
     <div class="hint \${msg?'err':''}" id="hint">\${esc(msg||'')}</div>
+    <div class="hint">忘记密码请到 <a href="https://account.handemu.com" style="color:var(--blue)">账户中心</a> 找回</div>
   </div>\`;
 }
 async function doLogin(){
-  const username=$('#u').value.trim(), password=$('#p').value;
-  if(!username||!password){$('#hint').textContent='请填账号和密码';return}
-  const r=await fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,password})});
+  const identifier=$('#u').value.trim(), password=$('#p').value;
+  if(!identifier||!password){$('#hint').textContent='请填账户和密码';return}
+  const r=await fetch('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({identifier,password})});
   const d=await r.json();
   if(!d.ok){renderLogin(d.error||'登录失败');return}
   ME=d.user; boot();
@@ -732,38 +718,20 @@ async function doLogin(){
 
 function shell(){
   const tabs=[['overview','总览'],['devices','设备'],['events','事件'],['users','用户']];
-  if(ME.role==='super'){tabs.push(['fans','粉丝']);tabs.push(['accounts','账号'])}
+  if(ME.role==='super'){tabs.push(['fans','粉丝']);tabs.push(['portal','权限'])}
   return \`
   <div class="top">
     <div><h1>Demu 控制台</h1><div class="sub">多产品统一数据后台</div></div>
     <div class="who">\${esc(ME.display)} <span class="tag \${ME.role==='super'?'super':''}">\${ME.role==='super'?'超级管理员':'管理员'}</span><br>
-      <a href="#" onclick="openPwd();return false" style="color:var(--blue);text-decoration:none">改密码</a>
+      <a href="https://account.handemu.com" target="_blank" style="color:var(--blue);text-decoration:none">账户中心</a>
       · <a href="#" onclick="doLogout();return false" style="color:var(--sub);text-decoration:none">退出</a></div>
   </div>
-  \${ME.must_change?'<div class="card" style="border-color:var(--red)"><span class="sub" style="color:var(--red)">当前是初始密码，请先改密码</span></div>':''}
+
   <div class="tabs">\${tabs.map(([k,l])=>\`<div class="tab \${VIEW===k?'on':''}" onclick="go('\${k}')">\${l}</div>\`).join('')}</div>
   <div id="body"><div class="card sub">加载中…</div></div>\`;
 }
 function go(v){VIEW=v;PRODUCT='';render()}
 function doLogout(){fetch('/api/auth/logout',{method:'POST'}).then(()=>location.reload())}
-function openPwd(){
-  const m=document.createElement('div');m.className='mask';
-  m.innerHTML=\`<div class="card"><h2>改密码</h2>
-    <input id="po" type="password" placeholder="当前密码">
-    <input id="pn" type="password" placeholder="新密码（至少 6 位）">
-    <button onclick="savePwd()">保存</button>
-    <button class="ghost" style="margin-top:8px" onclick="this.closest('.mask').remove()">取消</button>
-    <div class="hint" id="ph"></div></div>\`;
-  document.body.appendChild(m);
-}
-async function savePwd(){
-  const old=$('#po').value, next=$('#pn').value;
-  const r=await fetch('/api/auth/password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({old,next})});
-  const d=await r.json();
-  if(!d.ok){$('#ph').textContent=d.error||'失败';$('#ph').className='hint err';return}
-  document.querySelector('.mask').remove(); ME.must_change=false; boot();
-}
-
 async function boot(){
   if(!ME){try{const d=await api('/api/auth/me');ME=d.user}catch(e){return}}
   await render();
@@ -775,7 +743,7 @@ async function render(){
   if(VIEW==='events')return renderEvents();
   if(VIEW==='users')return renderUsers();
   if(VIEW==='fans')return renderFans();
-  if(VIEW==='accounts')return renderAccounts();
+  if(VIEW==='portal')return renderPortal();
 }
 
 async function renderOverview(){
@@ -863,49 +831,29 @@ async function refreshFans(){
   b.textContent = d.ok ? ('刷新完成，共 '+d.total+' 人') : ('失败：'+(d.error||''));
   renderFansWith();
 }
-async function renderAccounts(){
-  $('#body').innerHTML=\`<div class="card"><h2>后台账号</h2><div class="scroll" id="t">加载中…</div>
-    <div style="margin-top:12px"><button class="mini" onclick="newAccount()">新建账号</button></div></div>\`;
-  const d=await api('/api/admin/accounts');
-  $('#t').innerHTML=\`<table><tr><th>账号</th><th>显示名</th><th>角色</th><th>产品范围</th><th>最近登录</th><th>状态</th><th></th></tr>\`
-    + (d.accounts||[]).map(a=>\`<tr><td>\${esc(a.username)}</td><td>\${esc(a.display_name||'')}</td>
-      <td><span class="tag \${a.role==='super'?'super':''}">\${a.role==='super'?'超级管理员':'管理员'}</span></td>
-      <td>\${esc(a.products||'all')}</td><td>\${fmt(a.last_login)}</td>
-      <td>\${a.disabled?'停用':(a.must_change?'待改密':'正常')}</td>
-      <td><button class="mini" onclick="resetAcc('\${esc(a.username)}')">重置密码</button>
-      <button class="mini" onclick="toggleAcc('\${esc(a.username)}',\${a.disabled?0:1})">\${a.disabled?'启用':'停用'}</button></td></tr>\`).join('')
-    + '</table>';
+async function renderPortal(){
+  $('#body').innerHTML=\`<div class="card"><h2>后台权限</h2>
+    <div class="sub">账户来自 Demu 账户中心；超级管理员（is_admin）默认可进，其他账户要在这里开通。</div>
+    <div class="scroll" id="t" style="margin-top:10px">加载中…</div></div>\`;
+  const d=await api('/api/admin/portal');
+  const g=d.granted||{};
+  $('#t').innerHTML=\`<table><tr><th>账户</th><th>昵称</th><th>身份</th><th>后台权限</th><th></th></tr>\`
+    + (d.accounts||[]).map(a=>{
+        const gr=g[a.id];
+        const role = a.is_admin ? '超级管理员' : (gr ? (gr.role==='super'?'管理员(可管理)':'只读') : '—');
+        const can = a.is_admin ? '' : (gr
+          ? \`<button class="mini" onclick="grant(\${a.id},'revoke')">收回</button>\`
+          : \`<button class="mini" onclick="grant(\${a.id},'viewer')">开通只读</button><button class="mini" onclick="grant(\${a.id},'super')">开通管理</button>\`);
+        return \`<tr><td>\${esc(a.username)}</td><td>\${esc(a.nickname||'')}</td>
+          <td><span class="tag \${a.is_admin?'super':''}">\${a.is_admin?'超级管理员':'普通账户'}</span></td>
+          <td>\${role}</td><td>\${can}</td></tr>\`;
+      }).join('')
+    + '</table><div class="hint">超级管理员由账户中心的 is_admin 决定，不在这里改。</div>';
 }
-function newAccount(){
-  const m=document.createElement('div');m.className='mask';
-  m.innerHTML=\`<div class="card"><h2>新建账号</h2>
-    <input id="nu" placeholder="账号">
-    <input id="nd" placeholder="显示名（可空）">
-    <input id="np" placeholder="初始密码（至少 6 位）">
-    <select id="nr" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px;margin:10px 0">
-      <option value="admin">管理员（只看数据）</option><option value="super">超级管理员</option></select>
-    <input id="ng" placeholder="可见产品，如 all 或 hyperflow,hyperisland">
-    <button onclick="createAccount()">创建</button>
-    <button class="ghost" style="margin-top:8px" onclick="this.closest('.mask').remove()">取消</button>
-    <div class="hint" id="nh"></div></div>\`;
-  document.body.appendChild(m);
-}
-async function createAccount(){
-  const body={action:'create',username:$('#nu').value.trim(),display:$('#nd').value.trim(),password:$('#np').value,role:$('#nr').value,products:$('#ng').value.trim()||'all'};
-  const r=await fetch('/api/admin/accounts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
-  const d=await r.json();
-  if(!d.ok){$('#nh').textContent=d.error||'失败';return}
-  document.querySelector('.mask').remove();renderAccounts();
-}
-async function resetAcc(u){
-  const p=prompt('给 '+u+' 设置新密码（至少 6 位）');
-  if(!p)return;
-  const r=await fetch('/api/admin/accounts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'reset',username:u,password:p})});
-  const d=await r.json(); if(!d.ok)alert(d.error||'失败'); renderAccounts();
-}
-async function toggleAcc(u,dis){
-  const r=await fetch('/api/admin/accounts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'update',username:u,disabled:!!dis,role:'admin',products:'all'})});
-  const d=await r.json(); if(!d.ok)alert(d.error||'失败'); renderAccounts();
+async function grant(id,role){
+  const body = role==='revoke' ? {action:'revoke',demu_id:id} : {action:'grant',demu_id:id,role:(role==='super'?'super':'viewer'),products:'all'};
+  const r=await fetch('/api/admin/portal',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json(); if(!d.ok)alert(d.error||'失败'); renderPortal();
 }
 function bars(arr,max){
   if(!arr||!arr.length)return '<div class="sub">暂无数据</div>';

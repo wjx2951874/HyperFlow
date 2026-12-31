@@ -10,18 +10,17 @@ Cloudflare Worker + D1。所有产品（HyperFlow、录屏项目、DemuSteps、D
 
 ## 账号
 
-后台不再使用访问密钥，改为账号登录：
+后台**不存任何密码**，登录直接走 Demu 账户中心（`account.handemu.com`，Worker `demu-auth`）：
 
-| 账号 | 角色 | 能做什么 |
-|---|---|---|
-| `小太阳` | 超级管理员 | 总平台 + 各产品数据、粉丝名单与刷新、后台账号管理 |
-| `demo` | 管理员 | 只看被授权产品的数据 |
+- 登录时 hub 通过 service binding `AUTH` 调 `/api/auth/login` 校验密码，再用 `/api/auth/me` 取账户资料。
+- 权限：账户的 `is_admin=1` → 超级管理员（`小太阳` = `sun2951874` 就是）；其余账户要在「权限」页被开通才能进（`portal_users` 表只记"谁被允许"，不存密码）。
+- 改密码/找回密码统一去账户中心，后台不提供。
 
-初始账号首登会提示改密码。超级管理员可在「账号」页新建/停用/重置他人账号，并用 `products` 字段限制可见产品（`all` 或 `hyperflow,hyperisland`）。
+`AUTHDB` 绑定到账户库（只读），用于在「权限」页列出所有 Demu 账户并授予/收回后台权限。
 
 ## 数据
 
-- D1 `demu-hub-db`：`events`（原始事件）、`devices`（设备维度）、`fans`（粉丝名单）、`accounts`/`sessions`/`login_fails`（账号与登录）、`meta`。
+- D1 `demu-hub-db`：`events`（原始事件）、`devices`（设备维度）、`fans`（粉丝名单）、`portal_users`（后台访问授权）/`sessions`/`login_fails`（会话与登录失败计数）、`meta`。
 - 粉丝名单由 cron 每天抓一次酷安 `fansList`（凭据放 Worker secret：`FANS_COOKIE`/`FANS_TOKEN`/`FANS_DEVICE`），也可在后台点「立即刷新」。
 
 ## 部署
@@ -33,4 +32,4 @@ curl -X PUT "https://api.cloudflare.com/client/v4/accounts/<ACC>/workers/scripts
 ```
 
 `metadata.json` 里 `compatibility_date` 必须是 Cloudflare 已支持的日期（填未来日期会报 10021）。
-注意：PBKDF2 迭代次数上限 100000，超过会导致登录 500。
+注意：`service` 绑定要在部署 metadata 里声明（`{"type":"service","name":"AUTH","service":"demu-auth"}`）。
