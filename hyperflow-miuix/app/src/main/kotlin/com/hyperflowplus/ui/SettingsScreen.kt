@@ -112,12 +112,12 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier) {
                 )
 
                 // 底栏形态：默认 / 悬浮 / 液态玻璃（外观同款 OverlaySpinnerPreference 勾选式）
-                val barOptions = listOf("默认", "悬浮", "液态玻璃")
-                val barValues = listOf("standard", "floating", "liquid")
+                val barOptions = listOf("默认", "悬浮", "液态玻璃（iOS）", "柔光玻璃")
+                val barValues = listOf("standard", "floating", "liquid", "miuixglass")
                 val barIndex = barValues.indexOf(state.bottomBarStyle).coerceAtLeast(0)
                 OverlaySpinnerPreference(
                     title = "底栏形态",
-                    summary = "悬浮导航栏为胶囊样式，液态玻璃带模糊背景",
+                    summary = "悬浮为胶囊样式；液态玻璃是 iOS 风格折射，柔光玻璃是 Miuix 官方模糊材质",
                     items = barOptions.mapIndexed { i, label ->
                         DropdownItem(
                             text = label,

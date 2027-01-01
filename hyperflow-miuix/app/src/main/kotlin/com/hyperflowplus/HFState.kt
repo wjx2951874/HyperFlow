@@ -194,9 +194,9 @@ object HFState {
         }
     val navFloat: Boolean get() = cfg.optBoolean("nav_float", false)         // 主题：悬浮导航栏（兼容旧配置）
     val glassEffect: Boolean get() = cfg.optBoolean("glass_effect", false)   // 主题：液态玻璃（兼容旧配置）
-    // 1.1.0：底栏形态三值枚举（standard/floating/liquid）；未设置时按旧布尔派生（老用户配置无缝迁移）
+    // 1.2.0：底栏形态四值枚举（standard/floating/liquid/miuixglass）；未设置时按旧布尔派生（老用户配置无缝迁移）
     val bottomBarStyle: String get() = cfg.optString("bottom_bar_style", "").let {
-        if (it == "standard" || it == "floating" || it == "liquid") it
+        if (it == "standard" || it == "floating" || it == "liquid" || it == "miuixglass") it
         else when {
             navFloat && glassEffect -> "liquid"
             navFloat -> "floating"

@@ -518,7 +518,7 @@ fun HyperFlowApp() {
                                     // 读滚动 tick 建立依赖：滚动变化 → 本 block 重算 → 节点重绘 → backdrop 重录
                                     MainHolder.scrollTick
                                 }
-                                .then(if (state.bottomBarStyle == "liquid") Modifier.layerBackdrop(glassBackdrop) else Modifier)
+                                .then(if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "miuixglass") Modifier.layerBackdrop(glassBackdrop) else Modifier)
                         ) {
                             if (conversation != null) {
                                 // 会话详情在内容区渲染（底栏保留）；padding 由 Scaffold 提供
@@ -544,8 +544,9 @@ fun HyperFlowApp() {
                                     },
                                     items = tabs.map { it.icon to it.title },
                                     floatEnabled = true,
-                                    glassEnabled = state.bottomBarStyle == "liquid",
-                                    backdrop = if (state.bottomBarStyle == "liquid") glassBackdrop else null,
+                                    glassEnabled = state.bottomBarStyle == "liquid" || state.bottomBarStyle == "miuixglass",
+                                    backdrop = if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "miuixglass") glassBackdrop else null,
+                                    miuixGlass = state.bottomBarStyle == "miuixglass",
                                     badgeIndex = navBadgeIndex
                                 )
                             }
