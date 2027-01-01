@@ -529,7 +529,7 @@ Scaffold(
                         // beta27：会话详情页不显示悬浮导航栏（用户要求：点进对话就别再压那一条）
                         // beta29：消息页多选时也收起 —— 下面要换成「删除」操作条，不能两条件叠在一起
                         if (state.bottomBarStyle != "standard" && conversation == null &&
-                            !MainHolder.messagesSelecting) {
+                            !MainHolder.messagesSelecting && !MainHolder.prefixEditOpen) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                                 LiquidNavBar(
                                     selectedTabIndex = tab,
@@ -781,47 +781,10 @@ Scaffold(
                 }
             }
 
-            // 双开标识前缀编辑弹窗（beta46：提升到根层渲染 —— Scaffold 之后绘制，
-            // 悬浮胶囊在内容 Box 之后、本弹窗之前 → 弹窗盖住胶囊；inApp 保留键盘跟随，
-            // bottomInset=16dp 与"解锁时流转"等确认弹窗对齐（beta46 曾 0dp 贴底，用户要求上移））
-            if (MainHolder.prefixEditOpen) {
-                HyperDialog(
-                    show = true,
-                    title = "双开标识前缀",
-                    summary = "标题前自动包进【】，留空则用默认「双开」",
-                    centered = false,
-                    inApp = true,
-                    bottomInset = 16.dp,
-                    onDismiss = { MainHolder.prefixEditOpen = false }
-                ) {
-                    TextField(
-                        value = MainHolder.prefixDraft,
-                        onValueChange = { MainHolder.prefixDraft = it },
-                        label = "标识文字",
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().height(56.dp)
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Button(
-                            onClick = { MainHolder.prefixEditOpen = false },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("取消") }
-                        Button(
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                            onClick = {
-                                val v = MainHolder.prefixDraft.trim()
-                                state.setString(Config.KEY_CLONE_PREFIX, v.ifEmpty { "双开" })
-                                MainHolder.prefixEditOpen = false
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("保存") }
-                    }
-                }
-            }
+            // 双开标识前缀弹窗不再放这里：beta46 把它提到 Scaffold 外面，
+            // OverlayDialog 的宿主在 Scaffold 内部，放到外面没有层可画 —— 表现就是"点了没反应"。
+            // 现在回到「通知流转」页内部渲染，悬浮胶囊靠 MainHolder.prefixEditOpen 收起。
+
 
             // 排序弹窗（消息页右上角，KSU 风格：分组 + 单选行、选中高亮；系统 Dialog 防闪退）
             // 首次引导覆盖层

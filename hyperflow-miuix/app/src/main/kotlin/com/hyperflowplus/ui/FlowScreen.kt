@@ -85,7 +85,7 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
                         title = "双开标识前缀",
                         summary = "现在为【${state.clonePrefix}】，点击可修改",
                         onClick = {
-                            // beta46：弹窗提升到 MainActivity 根层渲染（悬浮胶囊之上），这里只设状态
+                            // 弹窗在本页渲染（见文件末尾），MainActivity 那边只是把悬浮胶囊收起来
                             MainHolder.prefixDraft = state.clonePrefix
                             MainHolder.prefixEditOpen = true
                         }
@@ -245,6 +245,42 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
         )
     }
 
-        // beta46：双开标识前缀编辑弹窗已提升到 MainActivity 根层渲染（Scaffold 之后，
-        // 绘制顺序在悬浮胶囊之后 → 弹窗盖住胶囊；inApp 保留键盘跟随）。此处不再渲染。
+        // 双开标识前缀：必须在本页内渲染。
+        // OverlayDialog 的宿主在 Scaffold 内部，beta46 把它提到根层后根本画不出来，
+        // 表现就是用户说的"点了没反应"。根层那边只负责把悬浮胶囊收起来。
+        if (MainHolder.prefixEditOpen) {
+            HyperDialog(
+                show = true,
+                title = "双开标识前缀",
+                summary = "标题前自动包进【】，留空则用默认「双开」",
+                onDismiss = { MainHolder.prefixEditOpen = false }
+            ) {
+                TextField(
+                    value = MainHolder.prefixDraft,
+                    onValueChange = { MainHolder.prefixDraft = it },
+                    label = "标识文字",
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Button(
+                        onClick = { MainHolder.prefixEditOpen = false },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("取消") }
+                    Button(
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        onClick = {
+                            val v = MainHolder.prefixDraft.trim()
+                            state.setString(Config.KEY_CLONE_PREFIX, v.ifEmpty { "双开" })
+                            MainHolder.prefixEditOpen = false
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("保存") }
+                }
+            }
+        }
 }
