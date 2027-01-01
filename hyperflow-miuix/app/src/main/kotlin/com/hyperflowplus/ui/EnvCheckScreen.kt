@@ -114,6 +114,8 @@ fun EnvCheckScreen(
      * 真正结果由下面后台线程测完回填——pkgExists 在包可见性限制下会走 su，
      * 放在组合期同步调用会把主线程卡住。
      */
+    /** 依赖应用在系统里的当前名字（读不到就退回代码里的兜底名） */
+    var appLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var installedPkgs by remember {
         mutableStateOf(
             listOf(
@@ -156,6 +158,9 @@ fun EnvCheckScreen(
                 "com.xiaomi.mirror", "com.android.incallui"
             )
             val installedNow = pkgs.associateWith { pkgExists(ctx, it) }
+            // 依赖应用的中文名不写死：HyperOS 一改名（"小米互联服务"→"设备互联"这类）
+            // 硬编码的文案立刻就过时了，所以直接读系统里当前的应用名
+            val labelsNow = pkgs.mapNotNull { p -> appLabel(ctx, p)?.let { p to it } }.toMap()
             val scopeOnDisk = sBlock.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
             val offPkgs = dBlock.lines().map { it.trim().removePrefix("package:") }.filter { it.isNotEmpty() }.toSet()
 
@@ -166,6 +171,7 @@ fun EnvCheckScreen(
                 diskScope = scopeOnDisk
                 disabled = offPkgs
                 installedPkgs = installedNow
+                appLabels = labelsNow
                 checking = false
             }
         }.start()
@@ -197,7 +203,7 @@ fun EnvCheckScreen(
                 Feature(
                     name = "妙享直通",
                     needPkg = "com.xiaomi.trustservice",
-                    needLabel = "小米信任服务",
+                    needLabel = appLabels["com.xiaomi.trustservice"] ?: "信任服务",
                     whenOk = "连接时自动填登录密码",
                     whenMissing = "连接时仍需手动输密码",
                     installed = trustInstalled,
@@ -209,7 +215,7 @@ fun EnvCheckScreen(
                 Feature(
                     name = "应用双开流转",
                     needPkg = "com.xiaomi.mirror",
-                    needLabel = "小米分身",
+                    needLabel = appLabels["com.xiaomi.mirror"] ?: "分身服务",
                     whenOk = "双开出来的第二个微信、QQ 也能流转",
                     whenMissing = "只有主空间能流转",
                     installed = mirrorInstalled,
@@ -222,7 +228,7 @@ fun EnvCheckScreen(
                 Feature(
                     name = "解锁时流转",
                     needPkg = "com.android.incallui",
-                    needLabel = "电话界面",
+                    needLabel = appLabels["com.android.incallui"] ?: "电话界面",
                     whenOk = "解锁状态下来电、消息也能转到平板电脑",
                     whenMissing = "只有锁屏时才会转",
                     installed = incallInstalled,
@@ -249,7 +255,7 @@ fun EnvCheckScreen(
             "Root 权限",
             when (rootOk) {
                 true -> "已取得 · $ksuVer"
-                false -> "未取得，作用域读不到也改不了"
+                false -> "未取得"
                 null -> "读取中"
             },
             rootOk,
@@ -257,22 +263,22 @@ fun EnvCheckScreen(
         Triple(
             "模块连接",
             if (fw.active) "已连接 ${fw.frameworkName} ${fw.frameworkVersion}".trim()
-            else "未连接，模块没被框架加载",
+            else "未连接",
             fw.active,
         ),
         Triple(
             "框架守护进程",
             when (lspdAlive) {
-                true -> "在运行"
-                false -> "未运行，模块不会被注入"
+                true -> "运行中"
+                false -> "未运行"
                 null -> "读取中"
             },
             lspdAlive,
         ),
         Triple(
-            "小米互联服务",
+            appLabels["com.milink.service"] ?: "互联服务",
             when {
-                !milinkInstalled -> "未安装，流转相关都用不了"
+                !milinkInstalled -> "未安装"
                 !scoped("com.milink.service") || !scopeWorks -> "已安装 · 作用域没勾"
                 else -> "已安装 · 已授权"
             },
@@ -281,7 +287,7 @@ fun EnvCheckScreen(
         Triple(
             "系统框架",
             if (scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks) "已授权"
-            else "作用域没勾，锁屏后妙享直通会断",
+            else "作用域没勾",
             scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks,
         ),
     )
@@ -331,7 +337,12 @@ fun EnvCheckScreen(
                 val badNames = baseRows.filter { it.third == false }.joinToString("、") { it.first }
                 NoticeCard(
                     title = "基础环境有 $baseIssues 项没就绪",
-                    text = "$badNames。这几项不通，下面开了功能也不会生效。",
+                    // 缺什么就直说下一步该干嘛，不写空泛的"这些是前提"
+                    text = "$badNames 有问题。" + when {
+                        !fw.active -> "LSPosed 里没启用这个模块，或者启用了还没重启，先把这一步弄了。"
+                        !scopeWorks -> "作用域还没勾，去 LSPosed 里把它们勾上。"
+                        else -> "这几项不通，下面开了功能也白开。"
+                    },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                     accent = ERR_RED,
                     titleColor = ERR_RED,
@@ -403,7 +414,7 @@ fun EnvCheckScreen(
         if (featureStates.isEmpty()) {
             item(key = "featEmpty") {
                 Text(
-                    "还没有开启任何功能。上面几项是运行的前提条件，功能要你去设置里打开，打开之后才会出现在这里。",
+                    "还没打开任何功能。去设置里开一个，回到这页就能看到它缺什么。",
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
@@ -450,7 +461,7 @@ fun EnvCheckScreen(
         }
         item(key = "tail") {
             Text(
-                "作用域是 LSPosed 的授权清单：没勾的包模块碰不到，对应功能就不生效。",
+                "作用域就是 LSPosed 里的授权，没勾的包模块碰不到。",
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
@@ -655,6 +666,14 @@ private fun FeatureRow(
             }
         }
     }
+}
+
+/** 应用在系统里的显示名（读不到返回 null，调用方退回兜底名） */
+private fun appLabel(ctx: Context, pkg: String): String? = try {
+    val ai = ctx.packageManager.getApplicationInfo(pkg, 0)
+    ctx.packageManager.getApplicationLabel(ai).toString().ifBlank { null }
+} catch (e: Exception) {
+    null
 }
 
 /**
