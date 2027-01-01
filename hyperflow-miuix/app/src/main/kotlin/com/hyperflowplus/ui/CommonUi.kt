@@ -1,5 +1,7 @@
 package com.hyperflowplus.ui
 
+import top.yukonga.miuix.kmp.icon.extended.Check
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -73,32 +75,64 @@ fun HfGlassMenu(
     tint: Color = MiuixTheme.colorScheme.onBackground,
     backdrop: Backdrop? = LocalGlassBackdrop.current,
 ) {
+    /* 1.2.0-beta7：顶部入口原来是 GlassIconDropdownMenu（锚定下拉）。
+     * 但它是 BoxScope 扩展，弹层按宿主 Box 的坐标系绘制，而本组件的 Box 只有按钮那么大
+     * → 面板被裁成按钮尺寸，点开只剩一个小点、条目全看不见。
+     * 改为和长按菜单同一套 HyperDialog（官方 OverlayDialog + glassDialogSurface）承载，
+     * 条目渲染在页面级浮层里，稳定可见。 */
     var show by remember { mutableStateOf(false) }
-    val anchor = rememberGlassPopupAnchor()
-    Box {
-        Box(Modifier.glassPopupAnchor(anchor, cornerRadius = 20.dp)) {
-            IconButton(onClick = { show = true }) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = tint
-                )
+    IconButton(onClick = { show = true }) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint
+        )
+    }
+    if (!show) return
+    HyperDialog(
+        show = true,
+        title = contentDescription,
+        summary = null,
+        onDismiss = { show = false },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp)
+        ) {
+            entries.forEach { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = entry.enabled) {
+                            show = false
+                            entry.onClick?.invoke()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = entry.text,
+                        style = MiuixTheme.textStyles.body1,
+                        color = when {
+                            !entry.enabled -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f)
+                            entry.selected -> MiuixTheme.colorScheme.primary
+                            else -> MiuixTheme.colorScheme.onSurface
+                        }
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (entry.selected) {
+                        Icon(
+                            imageVector = MiuixIcons.Check,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
-        GlassIconDropdownMenu(
-            show = show,
-            onDismissRequest = { show = false },
-            anchor = anchor,
-            anchorContent = {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = tint
-                )
-            },
-            entries = listOf(DropdownEntry(items = entries)),
-            backdrop = backdrop,
-        )
     }
 }
 /**
