@@ -575,12 +575,14 @@ private fun ConversationRow(
                 color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.35f)
             )
         }
-        // 右侧复选框（小米短信 ActionMode 同款位置）；点击交给整行，避免两套点击打架
+        // 右侧复选框（小米短信 ActionMode 同款位置）。
+        // onClick 必须给：Miuix 的 Checkbox 内部是 toggleable，传 null 仍然会吃掉触摸，
+        // 事件到不了整行的 combinedClickable —— 表现就是"点勾选框没反应，只能点正文"。
         if (selectionMode) {
             Spacer(Modifier.width(10.dp))
             Checkbox(
                 state = if (isSel) ToggleableState.On else ToggleableState.Off,
-                onClick = null
+                onClick = onOpen
             )
         }
     }

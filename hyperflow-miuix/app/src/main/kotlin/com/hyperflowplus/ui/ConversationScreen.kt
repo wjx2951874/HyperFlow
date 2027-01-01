@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -296,15 +297,33 @@ fun ConversationScreen(
                                     }
                                 )
                         )
-                        // 多选时每行右侧一个官方复选框（小米短信 ActionMode 同款）；
-                        // onClick 交给整条气泡处理，避免点复选框和点气泡两套逻辑打架
+                        // 多选时每行右侧一个官方复选框（小米短信 ActionMode 同款）。
+                        // 两处必须都自己处理点击：
+                        //  1) 复选框传 null 会吞掉触摸（Miuix 内部 toggleable），
+                        //     所以勾选框自己也得切选中状态；
+                        //  2) 气泡右侧的空白也要能点 —— 不然只有正文可点，很难用。
                         if (selectionMode) {
-                            Spacer(Modifier.weight(1f))
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    // 不能用 fillMaxHeight：行内高度是被子项撑出来的，
+                                    // fillMaxHeight 会按 LazyColumn 的宽松约束撑满整屏。
+                                    .heightIn(min = 44.dp)
+                                    .clickable {
+                                        selected = if (isSel) selected - index else selected + index
+                                        if (selected.isEmpty()) selectionMode = false
+                                    }
+                            )
                             Checkbox(
                                 state = if (isSel) ToggleableState.On else ToggleableState.Off,
-                                onClick = null,
+                                onClick = {
+                                    selected = if (isSel) selected - index else selected + index
+                                    if (selected.isEmpty()) selectionMode = false
+                                },
                                 modifier = Modifier.padding(start = 10.dp, top = 6.dp)
                             )
+                        } else {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }
