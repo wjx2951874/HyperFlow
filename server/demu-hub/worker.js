@@ -971,7 +971,12 @@ function shell(){
   <div class="tabs">\${tabs.map(([k,l])=>\`<div class="tab \${VIEW===k?'on':''}" onclick="go('\${k}')">\${l}</div>\`).join('')}</div>
   <div id="body"><div class="card sub">加载中…</div></div>\`;
 }
-function go(v){VIEW=v;PRODUCT='';USERKEY='';render()}
+function go(v){VIEW=v;PRODUCT='';USERKEY='';render(true)}
+function pickProduct(p){
+  const sc=document.scrollingElement||document.documentElement, st=sc.scrollTop;
+  PRODUCT=p;
+  renderOverview().then(()=>{sc.scrollTop=st});
+}
 function doLogout(){fetch('/api/auth/logout',{method:'POST'}).then(()=>location.reload())}
 function openPwd(){
   const m=document.createElement('div');m.className='mask';
@@ -1001,22 +1006,24 @@ async function boot(){
   }
   await render();
 }
-async function render(){
+async function render(reset){
+  const sc=document.scrollingElement||document.documentElement, st=sc.scrollTop;
   $('#app').innerHTML=shell();
-  if(VIEW==='overview')return renderOverview();
-  if(VIEW==='devices')return renderDevices();
-  if(VIEW==='events')return renderEvents();
-  if(VIEW==='users')return USERKEY?renderUser():renderUsers();
-  if(VIEW==='fans')return renderFans();
-  if(VIEW==='portal')return renderPortal();
+  if(VIEW==='overview')await renderOverview();
+  else if(VIEW==='devices')await renderDevices();
+  else if(VIEW==='events')await renderEvents();
+  else if(VIEW==='users')await (USERKEY?renderUser():renderUsers());
+  else if(VIEW==='fans')await renderFans();
+  else if(VIEW==='portal')await renderPortal();
+  sc.scrollTop=reset?0:st;
 }
 
 async function renderOverview(){
   const fresh = DASH && !PRODUCT && !RANGE && (Date.now() - DASH.at < 30000);
   const ps = fresh ? { products: DASH.products } : await api('/api/admin/products');
   const bar=\`<div class="tabs" style="margin-top:0">
-    <div class="tab \${PRODUCT?'':'on'}" onclick="PRODUCT='';renderOverview()">总平台</div>
-    \${(ps.products||[]).map(p=>\`<div class="tab \${PRODUCT===p.product?'on':''}" onclick="PRODUCT='\${p.product}';renderOverview()">\${esc(p.label)} · \${p.events}</div>\`).join('')}
+    <div class="tab \${PRODUCT?'':'on'}" onclick="pickProduct('')">总平台</div>
+    \${(ps.products||[]).map(p=>\`<div class="tab \${PRODUCT===p.product?'on':''}" onclick="pickProduct('\${p.product}')">\${esc(p.label)} · \${p.events}</div>\`).join('')}
     \${ME&&ME.is_admin?'<div class="tab" onclick="editProduct()" style="margin-left:auto">＋ 产品</div>':''}
   </div>\`;
   const q='?range='+encodeURIComponent(RANGE||'all')+(PRODUCT?('&product='+encodeURIComponent(PRODUCT)):'');
@@ -1168,8 +1175,21 @@ function userQS(){
   if(UF.range){const d0=Number(UF.range);if(d0>0){const from=Date.now()-d0*86400000;if(d0===1){const s=new Date();s.setHours(0,0,0,0);p.push('from='+s.getTime())}else p.push('from='+from)}}
   return p.length?('&'+p.join('&')):'';
 }
-async function setUF(k,v){UF[k]=v;await renderUser()}
-async function resetUF(){UF={product:'',event:'',version:'',model:'',range:'',q:''};await renderUser()}
+function syncUF(){
+  const set=(id,v)=>{const e=document.getElementById(id);if(e)e.value=v||''};
+  set('fp',UF.product);set('fe',UF.event);set('fv',UF.version);set('fm',UF.model);
+  const q=document.getElementById('fq'); if(q)q.value=UF.q||'';
+}
+async function setUF(k,v){
+  const sc=document.scrollingElement||document.documentElement, st=sc.scrollTop;
+  UF[k]=v;await renderUser();
+  syncUF();sc.scrollTop=st;
+}
+async function resetUF(){
+  const sc=document.scrollingElement||document.documentElement, st=sc.scrollTop;
+  UF={product:'',event:'',version:'',model:'',range:'',q:''};await renderUser();
+  syncUF();sc.scrollTop=st;
+}
 
 async function renderFans(){
   $('#body').innerHTML=\`<div class="card"><h2>粉丝名单</h2>
