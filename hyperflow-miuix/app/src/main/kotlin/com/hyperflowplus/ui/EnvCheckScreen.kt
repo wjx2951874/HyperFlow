@@ -160,7 +160,7 @@ fun EnvCheckScreen(
     val milinkInstalled = remember { pkgExists(ctx, "com.milink.service") }
 
     // 功能清单：只列开关真的打开了的。
-    // 通知流转、锁屏凭证捕获这两项没有开关，属于模块底子，放到"基础环境"里当作用域检查，
+    // 通知流转、锁屏凭证捕获这两项没有开关，属于模块自身的常驻能力，放到"基础环境"里当作用域检查，
     // 不能冒充"已开启的功能"，否则用户什么都没开也会被报"2 项缺东西"。
     val features = buildList {
         if (silentOn && trustInstalled) {
@@ -287,6 +287,20 @@ fun EnvCheckScreen(
             )
         }
 
+        // 基础环境有缺：红色只出现在这张外层提醒上，卡里那些行不再整片染红
+        if (baseIssues > 0) {
+            item(key = "envAlert") {
+                val badNames = baseRows.filter { it.third == false }.joinToString("、") { it.first }
+                NoticeCard(
+                    title = "基础环境有 $baseIssues 项没就绪",
+                    text = "$badNames。这几项不通，下面开了功能也不会生效。",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    accent = ERR_RED,
+                    titleColor = ERR_RED,
+                )
+            }
+        }
+
         item(key = "baseTitle") { SmallTitle("基础环境") }
         item(key = "baseList") {
             Card(
@@ -296,7 +310,6 @@ fun EnvCheckScreen(
             ) {
                 Column {
                     baseRows.forEach { row ->
-                        val bad = row.third == false
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -312,8 +325,7 @@ fun EnvCheckScreen(
                             Text(
                                 row.second,
                                 style = MiuixTheme.textStyles.body2,
-                                color = if (bad) ERR_RED
-                                else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -353,7 +365,7 @@ fun EnvCheckScreen(
         if (featureStates.isEmpty()) {
             item(key = "featEmpty") {
                 Text(
-                    "还没有开启任何功能。上面这些是底子，功能要你去设置里打开，打开之后才会出现在这里。",
+                    "还没有开启任何功能。上面几项是运行的前提条件，功能要你去设置里打开，打开之后才会出现在这里。",
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
@@ -425,13 +437,12 @@ private fun SummaryCard(
 ) {
     val noFeature = total == 0
     val head = when {
-        noFeature && baseIssues > 0 -> "$baseIssues 项底子没就绪"
         noFeature -> "还没有开启功能"
         else -> "$ready / $total 项可用"
     }
     val sub = when {
-        noFeature && baseIssues > 0 -> "先处理下面基础环境里标红的项，它们是所有功能的前提"
-        noFeature -> "底子都正常。功能要你去设置里打开，开了才会出现在这里"
+        noFeature && baseIssues > 0 -> "基础环境还有 $baseIssues 项没就绪，先看下面那条红色提醒"
+        noFeature -> "环境正常。功能要你去设置里打开，开了才会出现在这里"
         stale -> "配置都有了，但框架还没读到"
         ready == total -> "开着的功能都可用"
         ready == 0 -> "开着的功能现在都用不了"
@@ -443,8 +454,7 @@ private fun SummaryCard(
                 head,
                 style = if (noFeature) MiuixTheme.textStyles.title1
                 else MiuixTheme.textStyles.headline1,
-                color = if (noFeature && baseIssues > 0) ERR_RED
-                else MiuixTheme.colorScheme.onBackground
+                color = MiuixTheme.colorScheme.onBackground
             )
             if (!noFeature) {
                 Spacer(Modifier.height(10.dp))
@@ -481,6 +491,8 @@ private fun NoticeCard(
     text: String,
     modifier: Modifier = Modifier,
     actionText: String? = null,
+    accent: Color = WARN_ORANGE,
+    titleColor: Color? = null,
     onAction: (() -> Unit)? = null,
 ) {
     Card(modifier.fillMaxWidth()) {
@@ -490,13 +502,13 @@ private fun NoticeCard(
                     Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(WARN_ORANGE)
+                        .background(accent)
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     title,
                     style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onBackground
+                    color = titleColor ?: MiuixTheme.colorScheme.onBackground
                 )
             }
             Spacer(Modifier.height(6.dp))
