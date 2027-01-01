@@ -4,6 +4,18 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- 包可见性（Android 11+）：不声明的话 getApplicationInfo 查这些包一律抛 NameNotFound，
+         环境检测里"电话界面/小米分身"会被误判成没装，整行功能直接被吞掉 -->
+    <queries>
+        <package android:name="com.milink.service" />
+        <package android:name="com.xiaomi.trustservice" />
+        <package android:name="com.xiaomi.mirror" />
+        <package android:name="com.android.incallui" />
+        <package android:name="com.miui.securitycenter" />
+        <package android:name="com.android.phone" />
+        <package android:name="com.android.mms" />
+    </queries>
+
     <application
         android:name=".HFApplication"
         android:label="HyperFlow Beta"

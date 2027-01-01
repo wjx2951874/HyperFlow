@@ -75,6 +75,16 @@ private data class Feature(
     val whenOk: String,
     /** 缺作用域时会失去什么 */
     val whenMissing: String,
+    /** 这台设备上有没有这个依赖应用 */
+    val installed: Boolean = true,
+)
+
+/** 一行功能的判定结果 */
+private data class FeatureState(
+    val feature: Feature,
+    val ok: Boolean,
+    val serviceOff: Boolean,
+    val notInstalled: Boolean,
 )
 
 @Composable
@@ -99,6 +109,19 @@ fun EnvCheckScreen(
     var disabled by remember { mutableStateOf<Set<String>>(emptySet()) }
     var checking by remember { mutableStateOf(false) }
     var detected by remember { mutableStateOf(0) }
+    /**
+     * 依赖应用装没装。默认全部 true（还没测完时不要误报"没找到"），
+     * 真正结果由下面后台线程测完回填——pkgExists 在包可见性限制下会走 su，
+     * 放在组合期同步调用会把主线程卡住。
+     */
+    var installedPkgs by remember {
+        mutableStateOf(
+            listOf(
+                "com.milink.service", "com.xiaomi.trustservice",
+                "com.xiaomi.mirror", "com.android.incallui"
+            ).associateWith { true }
+        )
+    }
 
     LaunchedEffect(detected) {
         Thread {
@@ -128,6 +151,11 @@ fun EnvCheckScreen(
             val sBlock = out.substringAfter("==S").substringBefore("==D")
             val dBlock = out.substringAfter("==D")
 
+            val pkgs = listOf(
+                "com.milink.service", "com.xiaomi.trustservice",
+                "com.xiaomi.mirror", "com.android.incallui"
+            )
+            val installedNow = pkgs.associateWith { pkgExists(ctx, it) }
             val scopeOnDisk = sBlock.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
             val offPkgs = dBlock.lines().map { it.trim().removePrefix("package:") }.filter { it.isNotEmpty() }.toSet()
 
@@ -137,6 +165,7 @@ fun EnvCheckScreen(
                 lspdAlive = l != "none"
                 diskScope = scopeOnDisk
                 disabled = offPkgs
+                installedPkgs = installedNow
                 checking = false
             }
         }.start()
@@ -154,16 +183,16 @@ fun EnvCheckScreen(
     val silentOn = state.cfg.optBoolean("silent_auth", false)
     val cloneOn = state.cfg.optBoolean("clone_transfer", false)
     val forceOn = state.cfg.optBoolean("force_transfer", false)
-    val trustInstalled = remember { pkgExists(ctx, "com.xiaomi.trustservice") }
-    val mirrorInstalled = remember { pkgExists(ctx, "com.xiaomi.mirror") }
-    val incallInstalled = remember { pkgExists(ctx, "com.android.incallui") }
-    val milinkInstalled = remember { pkgExists(ctx, "com.milink.service") }
+    val trustInstalled = installedPkgs["com.xiaomi.trustservice"] == true
+    val mirrorInstalled = installedPkgs["com.xiaomi.mirror"] == true
+    val incallInstalled = installedPkgs["com.android.incallui"] == true
+    val milinkInstalled = installedPkgs["com.milink.service"] == true
 
-    // 功能清单：只列开关真的打开了的。
-    // 通知流转、锁屏凭证捕获这两项没有开关，属于模块自身的常驻能力，放到"基础环境"里当作用域检查，
-    // 不能冒充"已开启的功能"，否则用户什么都没开也会被报"2 项缺东西"。
+    // 功能清单：只看开关。开关开了就必须出现在这里——之前拿"系统里有没有那个包"
+    // 当进门条件，包名一不对，用户开了也看不到这行，等于静默吞掉。
+    // 包没检测到只影响这一行的判定，并在行内说明。
     val features = buildList {
-        if (silentOn && trustInstalled) {
+        if (silentOn) {
             add(
                 Feature(
                     name = "妙享直通",
@@ -171,22 +200,24 @@ fun EnvCheckScreen(
                     needLabel = "小米信任服务",
                     whenOk = "连接时自动填登录密码",
                     whenMissing = "连接时仍需手动输密码",
+                    installed = trustInstalled,
                 )
             )
         }
-        if (cloneOn && mirrorInstalled) {
+        if (cloneOn) {
             add(
                 Feature(
-                    name = "双开流转",
+                    name = "应用双开流转",
                     needPkg = "com.xiaomi.mirror",
                     needLabel = "小米分身",
                     whenOk = "双开出来的第二个微信、QQ 也能流转",
                     whenMissing = "只有主空间能流转",
+                    installed = mirrorInstalled,
                 )
             )
         }
-        // 解锁时（亮屏）也流转 —— 开关控制的，没开就别在列表里占位置
-        if (forceOn && incallInstalled) {
+        // 解锁时（亮屏）也流转
+        if (forceOn) {
             add(
                 Feature(
                     name = "解锁时流转",
@@ -194,15 +225,22 @@ fun EnvCheckScreen(
                     needLabel = "电话界面",
                     whenOk = "解锁状态下来电、消息也能转到平板电脑",
                     whenMissing = "只有锁屏时才会转",
+                    installed = incallInstalled,
                 )
             )
         }
     }
 
     val featureStates = features.map { f ->
-        Triple(f, scoped(f.needPkg) && scopeWorks, disabled.contains(f.needPkg))
+        val off = disabled.contains(f.needPkg)
+        FeatureState(
+            feature = f,
+            ok = f.installed && scoped(f.needPkg) && scopeWorks && !off,
+            serviceOff = off,
+            notInstalled = !f.installed,
+        )
     }
-    val readyCount = featureStates.count { it.second && !it.third }
+    val readyCount = featureStates.count { it.ok }
     val totalCount = featureStates.size
 
     // 基础环境：这些不是"功能"，是所有功能的前提，所以排在最上面
@@ -382,12 +420,10 @@ fun EnvCheckScreen(
                     Column {
                         featureStates.forEachIndexed { i, item ->
                             FeatureRow(
-                                feature = item.first,
-                                ok = item.second,
-                                serviceOff = item.third,
+                                state = item,
                                 onCopyPkg = {
-                                    val pkg = if (item.first.needPkg == ModuleFrameworkState.FRAMEWORK)
-                                        "android" else item.first.needPkg
+                                    val pkg = if (item.feature.needPkg == ModuleFrameworkState.FRAMEWORK)
+                                        "android" else item.feature.needPkg
                                     runCatching {
                                         val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
                                         cm.setPrimaryClip(android.content.ClipData.newPlainText("scope", pkg))
@@ -537,11 +573,19 @@ private fun NoticeCard(
  */
 @Composable
 private fun FeatureRow(
-    feature: Feature,
-    ok: Boolean,
-    serviceOff: Boolean,
+    state: FeatureState,
     onCopyPkg: () -> Unit,
 ) {
+    val feature = state.feature
+    val ok = state.ok
+    val serviceOff = state.serviceOff
+    val notInstalled = state.notInstalled
+    val dotColor = when {
+        serviceOff -> ERR_RED
+        notInstalled -> WARN_ORANGE
+        ok -> OK_GREEN
+        else -> WARN_ORANGE
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -552,13 +596,7 @@ private fun FeatureRow(
                 Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(
-                        when {
-                            serviceOff -> ERR_RED
-                            ok -> OK_GREEN
-                            else -> WARN_ORANGE
-                        }
-                    )
+                    .background(dotColor)
             )
             Spacer(Modifier.width(10.dp))
             Text(
@@ -570,29 +608,29 @@ private fun FeatureRow(
             Text(
                 when {
                     serviceOff -> "服务被停用"
+                    notInstalled -> "没找到依赖应用"
                     ok -> "可用"
                     else -> "缺作用域"
                 },
                 style = MiuixTheme.textStyles.body2,
-                color = when {
-                    serviceOff -> ERR_RED
-                    ok -> OK_GREEN
-                    else -> WARN_ORANGE
-                }
+                color = dotColor
             )
         }
         // 正常的不占第二行；只有出问题才解释原因和后果
         if (!ok) {
             Spacer(Modifier.height(5.dp))
             Text(
-                if (serviceOff)
-                    "「${feature.needLabel}」在系统设置里被停用了，勾作用域也不会生效"
-                else "缺「${feature.needLabel}」作用域，现在${feature.whenMissing}",
+                when {
+                    serviceOff -> "「${feature.needLabel}」在系统设置里被停用了，勾作用域也不会生效"
+                    // 包名在部分机型上本来就不一样，勾作用域也救不回来，所以只说事实、不给胶囊
+                    notInstalled -> "系统里没找到「${feature.needLabel}」，这项现在不会生效"
+                    else -> "缺「${feature.needLabel}」作用域，现在${feature.whenMissing}"
+                },
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
             // 要勾的包名做成一个能点的胶囊：点一下复制，去 LSPosed 粘贴即可
-            if (!serviceOff) {
+            if (!serviceOff && !notInstalled) {
                 Spacer(Modifier.height(7.dp))
                 Row(
                     modifier = Modifier
@@ -619,10 +657,15 @@ private fun FeatureRow(
     }
 }
 
-/** 装了没装 */
+/**
+ * 装了没装。
+ * Android 11+ 有包可见性限制：清单里没声明的包，getApplicationInfo 会直接抛
+ * NameNotFound，看起来就是"没装"。所以查询失败时再用 root 的 pm path 兜一次，
+ * 免得把装了的包误报成没装（用户实测：trustservice 查得到，incallui/mirror 查不到）。
+ */
 private fun pkgExists(ctx: Context, pkg: String): Boolean = try {
     ctx.packageManager.getApplicationInfo(pkg, 0)
     true
 } catch (e: Exception) {
-    false
+    runCatching { RootExec.su("pm path $pkg").contains("package:") }.getOrDefault(false)
 }
