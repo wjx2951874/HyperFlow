@@ -76,6 +76,9 @@ private val CGreen = Color(0xFF34C759)
 private val CYellow = Color(0xFFFF9F0A)
 private val CRed = Color(0xFFFF3B30)
 
+/** 功能级作用域缺项：哪个功能缺什么、该怎么处理。key 非空表示"关掉这个功能"能解决 */
+data class FeatureGap(val label: String, val reason: String, val action: String, val key: String?)
+
 /** 首页：环境检测（红/黄/绿）+ 设备信息 —— 功能开关已移入"流转"页 */
 @Composable
 fun HomeScreen(state: HFState, modifier: Modifier = Modifier, onOpenGuide: (GuideType) -> Unit = {}) {
@@ -285,13 +288,27 @@ echo ==END""") }.getOrNull()
         }.isSuccess
     }
     val needTrust = state.cfg.optBoolean("silent_auth", false) && trustPkgExists
-    // beta17：功能开着、但它依赖的服务这台机根本没有 → 别让用户去勾一个不存在的项，
-    // 直接告诉他"关掉这个功能就行"。这是用户明确要的处理方式。
-    val trustBlocked = state.cfg.optBoolean("silent_auth", false) && !trustPkgExists
     // 1.2.0-beta5：LSPosed 的 service.scope 快照可能滞后（绑定瞬间取值 + shell 读取多路径差异），
     // 出现"用户明明勾了、界面仍说没勾"。注入证据（envScope 来自 system_server/milink 进程 maps
     // 命中，只有真注入才会命中）是更强的证据，任一成立即视为就绪。
-    val scopeReadyFull = fw.scopeReadyFor(needTrust) || state.envScope
+    // beta19：按功能判定作用域 —— 模块灯只由「基础作用域」（小米互联 + 系统框架）决定。
+    // 妙享直通 / 双开流转 / 来电流转 这些是功能级依赖：缺了只让那个功能不可用并在下面点名，
+    // 不再把整个 LSPosed 模块判成黄灯（否则开一个功能就全站报错，用户只能去关功能）。
+    val scopeReadyFull = (fw.milinkScoped && fw.systemScoped) || state.envScope
+    // 功能级依赖：功能开着、但对应作用域没勾（或本机根本没这个服务）
+    // 每一项都给出"缺什么、该怎么办"，不再让用户猜
+    val featureGaps = buildList {
+        if (fwActive) {
+            if (state.cfg.optBoolean("silent_auth", false)) {
+                if (!trustPkgExists) add(FeatureGap("妙享直通", "这台手机没有「信任服务」", "关掉妙享直通，其它功能不受影响", "silent_auth"))
+                else if (!fw.scoped("com.xiaomi.trustservice")) add(FeatureGap("妙享直通", "缺信任服务作用域", "在 LSPosed 勾上 com.xiaomi.trustservice", null))
+            }
+            if (state.cfg.optBoolean("clone_transfer", false) && !fw.scoped("com.xiaomi.mirror"))
+                add(FeatureGap("应用双开流转", "缺分身作用域", "在 LSPosed 勾上 com.xiaomi.mirror", null))
+            if (!fw.scoped("com.android.incallui"))
+                add(FeatureGap("来电流转", "缺电话作用域", "在 LSPosed 勾上 com.android.incallui", null))
+        }
+    }
     // 黄灯时明确指出缺哪一项，不再笼统说"推荐作用域未勾选全"
     val missingScopeText = buildList {
         if (fwActive && !fw.systemScoped) add("系统框架")
@@ -597,7 +614,7 @@ echo ==END""") }.getOrNull()
                         EnvItemRow("Root 环境", rootEnvOk, "已授予（KernelSU/Magisk/APatch）" to "未授予 Root 权限", GuideType.ROOT) { solveItem = "Root 环境" to GuideType.ROOT }
                         EnvItemRow3("LSPosed 模块", lspModuleState, Triple("已启用 + 推荐作用域就绪", missingScopeHint, "未连接 LSPosed（模块未启用）"), GuideType.LSPOSED) { solveItem = "LSPosed 模块" to GuideType.LSPOSED }
                         EnvItemRow("小米互联服务", milinkOk, "服务正常" to "未安装小米互联服务", GuideType.MILINK) { solveItem = "小米互联服务" to GuideType.MILINK }
-                        if (lspModuleState == 1 && !trustBlocked) {
+                        if (lspModuleState == 1) {
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "已经勾选过还是这样？「系统框架」和「信任服务」勾选后需要重启手机才会生效，" +
@@ -606,21 +623,23 @@ echo ==END""") }.getOrNull()
                                 color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
                             )
                         }
-                        // beta17：本机没有信任服务时，不要求他去勾，直接让他把妙享直通关掉
-                        if (trustBlocked) {
+                        // beta19：按功能点名 —— 缺哪项作用域、哪个功能用不了、该怎么办
+                        featureGaps.forEach { gap ->
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "妙享直通要用系统的「信任服务」，这台手机没有这项 " +
-                                        "→ 把妙享直通关掉就行，其它功能不受影响。",
+                                    "「${gap.label}」${gap.reason} → ${gap.action}",
                                     style = MiuixTheme.textStyles.body2,
                                     color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                                     modifier = Modifier.weight(1f)
                                 )
-                                TextButton(onClick = {
-                                    state.set("silent_auth", false)
-                                    detect()
-                                }) { Text("关掉") }
+                                if (gap.key != null) {
+                                    TextButton(onClick = {
+                                        state.set(gap.key, false)
+                                        if (gap.key == "silent_auth") state.clearAuth()
+                                        detect()
+                                    }) { Text("关掉") }
+                                }
                             }
                         }
                     }

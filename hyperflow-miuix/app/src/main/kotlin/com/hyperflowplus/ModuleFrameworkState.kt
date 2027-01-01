@@ -17,6 +17,9 @@ object ModuleFrameworkState {
     /** libxposed service 连接要求的 LSPosed API 版本（用户设备 LSPosed 2.2.0 = API 102） */
     const val MIN_SUPPORTED_API = 102
 
+    /** 系统框架在作用域里的两种写法（android 经典 / system Vector），用统一标识指代 */
+    const val FRAMEWORK = "framework"
+
     /** 推荐作用域：系统框架（android=经典 / system=新版 Vector 双标识）与小米互联 */
     val REQUIRED_SCOPES = setOf("com.milink.service")
 
@@ -42,6 +45,11 @@ object ModuleFrameworkState {
         /** 信任服务作用域已勾选（妙享直通 A 方案依赖：授权盘自动填 + 免预填捕获） */
         val trustScoped: Boolean
             get() = active && scope.any { it == "com.xiaomi.trustservice" }
+
+        /** 单个包名是否在作用域里；系统框架用 "framework" 作为标识（兼容 android / system 两种写法） */
+        fun scoped(pkg: String): Boolean = active && scope.any {
+            it == pkg || (pkg == FRAMEWORK && (it == "android" || it == "system"))
+        }
 
         /** 推荐作用域全部就绪 = 互联 + 系统框架都勾上（这正是检测最关心的判定） */
         val scopeReady: Boolean
