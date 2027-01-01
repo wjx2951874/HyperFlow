@@ -33,16 +33,28 @@ def ms(s):
         return 0
 
 
-def prod_of(kind, ver):
+def prod_of(kind, payload):
+    """只认报文里的 app 标识，不靠版本号猜。
+
+    老客户端（app 为空）的 2.x 版本实测全是提权：报文里带
+    managers=me.weishu.kernelsu、extra.backend=CVE-2026-98260、shizuku=true，
+    run_start 的 extra 就是提权后端。因此无 app 标识的一律归 elevate。
+    """
     if kind == 'hook':
         return 'hookmod'
-    v = str(ver or '')
-    if v.startswith('2.'):
-        return 'demusteps'
-    if v.startswith('1.0'):
+    app = ''
+    if isinstance(payload, dict):
+        app = str(payload.get('app') or '').lower()
+    if 'lightalbum' in app or app == 'slim':
         return 'slim'
-    if v.startswith('1.1') or v.startswith('1.2'):
+    if 'hyperflow' in app:
         return 'hyperflow'
+    if 'facetool' in app:
+        return 'facetool'
+    if 'recorder' in app or 'hyperisland' in app:
+        return 'hyperisland'
+    if 'steps' in app or 'demusteps' in app:
+        return 'demusteps'
     return 'elevate'
 
 
@@ -74,13 +86,14 @@ def main():
         for r in rows:
             vn, vc = split_ver(r.get('version'))
             raw = r.get('payload')
+            pl = raw if isinstance(raw, dict) else None
             if not isinstance(raw, str):
                 raw = json.dumps(raw, ensure_ascii=False)
             db.execute(
                 'INSERT OR REPLACE INTO events (id,product,event,ts,device_id,brand,model,manufacturer,'
                 'android,sdk,os_version,kernel,version_name,version_code,fingerprint,abi,locale,uid,name,ip,ua,raw) '
                 'VALUES (?,?,?,?,?,NULL,NULL,NULL,NULL,NULL,NULL,NULL,?,?,NULL,NULL,NULL,?,?,?,NULL,?)',
-                (r.get('id'), prod_of(r.get('kind'), r.get('version')), r.get('kind') or 'unknown',
+                (r.get('id'), prod_of(r.get('kind'), pl), r.get('kind') or 'unknown',
                  ms(r.get('at')), r.get('device'), vn, vc, r.get('uid') or None,
                  r.get('name') or None, r.get('ip') or None, (raw or '')[:800]))
             total += 1

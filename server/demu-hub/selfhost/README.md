@@ -45,8 +45,16 @@ Caddy（容器 `demu-steps-caddy`）把 `admin.handemu.com` 反代到 `172.17.0.
 
 水位取本地 `max(ts)` 回退 15 分钟，容忍时钟偏差和边界重叠。
 
-产品归属规则与全量迁移保持一致：`kind=hook` → `hookmod`；版本 `2.x` → `demusteps`；
-`1.0.x` → `slim`；`1.1/1.2.x` → `hyperflow`；其余 → `elevate`。
+产品归属**只认报文里的 `app` 字段，不靠版本号猜**。`kind=hook` → `hookmod`；
+`app=DemuLightAlbum` → `slim`；`app=hyperflow` → `hyperflow`；其余无 `app` 的一律 → `elevate`。
+
+早期版本按版本号推（`2.x` → `demusteps`）是错的，已推翻。证据：`2.x` 那批 5570 条报文里，
+`managers=me.weishu.kernelsu` 占 3553 条、`extra.backend=CVE-2026-98260` 占 1272 条、
+`shizuku=true` 普遍存在，`run_start` 的 `extra` 直接就是提权后端。这些是提权动作，不是 DemuSteps。
+
+**DemuSteps 在这个库里没有任何独立数据**。它的客户端要么没接入上报，要么上报时没带 `app`
+字段——那就和提权混在一起无法事后拆分。要接它，必须让客户端在上报体里带 `product` 或 `app`。
+
 
 ## 登录
 
