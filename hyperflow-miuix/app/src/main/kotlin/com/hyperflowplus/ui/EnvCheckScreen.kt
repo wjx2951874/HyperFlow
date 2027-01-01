@@ -5,10 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,11 +19,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -28,27 +29,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hyperflowplus.ModuleFrameworkState
 import com.hyperflowplus.RootExec
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassCard
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
-import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val OkGreen = Color(0xFF34C759)
@@ -65,15 +69,23 @@ private data class CheckRow(
 )
 
 /**
- * 环境检测清单页（beta21 重做）。
+ * 环境检测清单页。
  *
- * 上一版是一列白底文字 + 两个裸文字按钮，用户评价"太难看了"。
- * 这一版按 Miuix 的层次来：
- *  - 顶部一张结论卡：彩色圆图标 + 一句话结论 + 通过项计数，进页先看结论；
- *  - 中间按「基础环境 / 作用域」分组，官方 Card 承载，行内左侧彩色圆点，
- *    只有"能一键修"的行才在右侧出现按钮；
- *  - 底部一条玻璃操作栏：采样页面内容做的真玻璃（layerBackdrop + glassPanel），
- *    主按钮走官方 Button，不再用两个裸文字按钮。
+ * beta23：**整页按 KernelSU 的 AboutMiuix 结构重写**，不再自己造排版。
+ * 之前几版的问题都是"学和 KSU 不一样"：
+ *  - 用 `verticalScroll` + `expandable = true` 想让顶栏自己折叠 —— KSU 根本不这么干；
+ *  - 自己画分组标签、彩色圆点、两行文本 —— KSU 用的是官方 `SmallTitle` / `BasicComponent`；
+ *  - 自己搞玻璃底栏 —— KSU 是把操作按钮放在列表最后。
+ *
+ * KSU 的真实写法（AboutMiuix.kt）：
+ *  1) 内容用 `LazyColumn` + `contentPadding = innerPadding`；
+ *  2) 大标题是**列表第一个 item**，自己用 `onSizeChanged` 记高度，
+ *     `scrollProgress = offset / headerHeight` 驱动淡出缩放；
+ *  3) 顶栏 `expandable = false`，靠 `titleAlpha` 从 0 渐显紧凑标题、
+ *     `backgroundAlpha = if (progress == 1f) 1f else 0f` 只有滚到底才出色带，
+ *     `isContentScrolled = listState.canScrollBackward` 报告按钮浮动状态；
+ *  4) 卡片用 `GlassCard`，行用 `BasicComponent(title, summary, startAction, endActions)`，
+ *     分组用 `SmallTitle`，操作按钮放列表末尾。
  *
  * 作用域状态一律取 libxposed service 快照（框架直给），不用脚本读的覆盖。
  */
@@ -88,13 +100,6 @@ fun EnvCheckScreen(
     val ctx = LocalContext.current
     val state = com.hyperflowplus.HFState
     val fw = ModuleFrameworkState.snapshot.value
-
-    val topBarScrollBehavior = remember { MiuixScrollBehavior() }
-    // beta22：backdrop 一律取页面级 LocalGlassBackdrop（MainActivity 在 Scaffold 外层提供），
-    // 不再自己 rememberLayerBackdrop + layerBackdrop 手搓 —— 那条自绘玻璃路径在真机上闪退。
-    val pageBackdrop = LocalGlassBackdrop.current
-    val pageScroll = rememberScrollState()
-    val isScrolled by remember { derivedStateOf { pageScroll.canScrollBackward } }
 
     var rootOk by remember { mutableStateOf<Boolean?>(null) }
     var ksuVer by remember { mutableStateOf("none") }
@@ -225,11 +230,6 @@ fun EnvCheckScreen(
     val passed = allRows.count { it.level == 3 }
     val blocked = allRows.any { it.level == 0 }
     val headLevel = if (blocked) 0 else if (passed == total) 3 else 1
-    val headColor = when (headLevel) {
-        3 -> OkGreen
-        1 -> WarnYellow
-        else -> BadRed
-    }
     val headTitle = when (headLevel) {
         3 -> "一切就绪"
         1 -> "还差几项"
@@ -237,133 +237,141 @@ fun EnvCheckScreen(
     }
     val headDesc = when (headLevel) {
         3 -> "模块已接管小米互联，功能全部可用"
-        1 -> "$passed/$total 项通过，下面标黄的还要处理"
-        else -> "$passed/$total 项通过，先修红色的"
+        1 -> "$passed/$total 项通过，标黄的那几项还要处理"
+        else -> "$passed/$total 项通过，红色那几项先修"
+    }
+
+    // ---- KSU AboutMiuix 同款滚动进度 ----
+    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    val lazyListState = rememberLazyListState()
+    var headerHeightPx by remember { mutableStateOf(0) }
+    val scrollProgress by remember {
+        derivedStateOf {
+            if (headerHeightPx <= 0) {
+                0f
+            } else {
+                val index = lazyListState.firstVisibleItemIndex
+                val offset = lazyListState.firstVisibleItemScrollOffset
+                if (index > 0) 1f else (offset.toFloat() / headerHeightPx).coerceIn(0f, 1f)
+            }
+        }
     }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MiuixTheme.colorScheme.surface,
-        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.systemBars
+            .add(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Horizontal),
         topBar = {
             GlassTopAppBar(
                 title = "环境检测",
-                backdrop = pageBackdrop,
+                backdrop = LocalGlassBackdrop.current,
                 progressiveBlur = true,
-                expandable = true,
-                scrollBehavior = topBarScrollBehavior,
-                backgroundAlpha = { if (isScrolled) 1f else 0f },
+                expandable = false,
+                scrollBehavior = topAppBarScrollBehavior,
+                // 紧凑标题随滚动渐显（KSU 口径：0.35 之后才开始出现）
+                titleAlpha = { ((scrollProgress - 0.35f) / 0.65f).coerceIn(0f, 1f) },
+                // 只有完全滚上去才出色带 —— 不滚动时顶栏是干净的
+                backgroundAlpha = { if (scrollProgress == 1f) 1f else 0f },
+                isContentScrolled = lazyListState.canScrollBackward,
                 navigationIcon = {
                     GlassIconButton(onClick = onBack) {
                         Icon(
                             imageVector = MiuixIcons.ChevronBackward,
                             contentDescription = "返回",
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(28.dp),
+                            tint = MiuixTheme.colorScheme.onBackground
                         )
                     }
                 }
             )
         }
     ) { inner ->
-        Box(Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
-                    .verticalScroll(pageScroll)
-                    .padding(inner)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 108.dp)
-            ) {
-                Spacer(Modifier.height(8.dp))
+        LazyColumn(
+            state = lazyListState,
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = inner.calculateTopPadding(),
+                bottom = inner.calculateBottomPadding() + 24.dp
+            ),
+            overscrollEffect = null,
+        ) {
+            // 大标题：列表第一个 item，自己上报高度给 scrollProgress
+            item(key = "header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { headerHeightPx = it.height }
+                        .padding(horizontal = 20.dp)
+                ) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "环境检测",
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.onBackground
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "HyperFlow 要靠这些才能接管小米互联，缺哪项先修哪项",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
 
-                // 顶部结论卡
-                Card(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(headColor.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.Ok,
-                                contentDescription = null,
-                                tint = headColor,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(headTitle, style = MiuixTheme.textStyles.title4, color = MiuixTheme.colorScheme.onSurface)
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                headDesc,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            )
-                        }
+            item(key = "summary") {
+                GlassCard(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    BasicComponent(
+                        title = headTitle,
+                        summary = headDesc,
+                        startAction = { StatusDot(headLevel) }
+                    )
+                }
+            }
+
+            item(key = "baseTitle") { SmallTitle(text = "基础环境") }
+            item(key = "base") {
+                GlassCard(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    baseRows.forEach { CheckItem(it) }
+                }
+            }
+
+            item(key = "scopeTitle") { SmallTitle(text = "作用域") }
+            item(key = "scope") {
+                GlassCard(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    if (!fw.active) {
+                        BasicComponent(
+                            title = "模块还没连上框架",
+                            summary = "作用域读不到。先解决上面「模块连接」那一项。"
+                        )
+                    } else {
+                        scopeRows.forEach { CheckItem(it) }
                     }
                 }
+            }
 
-                Spacer(Modifier.height(18.dp))
-                GroupLabel("基础环境")
-                Spacer(Modifier.height(6.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Column {
-                        baseRows.forEach { RowItem(it) }
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-                GroupLabel("作用域")
-                Spacer(Modifier.height(6.dp))
-                Card(Modifier.fillMaxWidth()) {
-                    Column {
-                        if (!fw.active) {
-                            Text(
-                                "模块还没连上框架，作用域读不到。先解决上面「模块连接」那一项。",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-                            )
-                        } else {
-                            scopeRows.forEach { RowItem(it) }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
+            item(key = "hint") {
                 Text(
                     "作用域读的是 LSPosed 框架上报的配置。勾选后需要重启手机才会生效。",
-                    style = MiuixTheme.textStyles.footnote1,
+                    fontSize = 13.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 2.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp).padding(top = 12.dp)
                 )
             }
 
-            // beta22：底部操作栏改用官方 Card。
-            // beta21 这里用 layerBackdrop + glassPanel 手搓玻璃，真机一进页就闪退，
-            // 连同下面 HfBubbleMenu 一起退回库内标准组件，先把崩溃止住。
-            Card(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 20.dp)
-            ) {
+            // 操作按钮放列表末尾（KSU 的 ScriptRunMiuix 就是这种排法，不做悬浮玻璃条）
+            item(key = "actions") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 12.dp)
+                        .padding(top = 16.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     TextButton(
                         text = "重新检测",
@@ -387,48 +395,41 @@ fun EnvCheckScreen(
     }
 }
 
+/** 状态圆点：正常绿 / 待处理黄 / 不可用红 */
 @Composable
-private fun GroupLabel(text: String) {
-    Text(
-        text,
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        modifier = Modifier.padding(start = 14.dp)
+private fun StatusDot(level: Int) {
+    val c = when (level) {
+        3 -> OkGreen
+        1 -> WarnYellow
+        else -> BadRed
+    }
+    Box(
+        Modifier
+            .size(8.dp)
+            .clip(CircleShape)
+            .background(c)
     )
 }
 
+/** 一行清单：官方 BasicComponent（标题 + 说明 + 左侧圆点 + 右侧可修操作） */
 @Composable
-private fun RowItem(row: CheckRow) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val c = when (row.level) {
-            3 -> OkGreen
-            1 -> WarnYellow
-            else -> BadRed
-        }
-        Box(
-            Modifier
-                .size(9.dp)
-                .clip(CircleShape)
-                .background(c)
+private fun CheckItem(row: CheckRow) {
+    val fixLabel = row.fixLabel
+    val fix = row.fix
+    if (fixLabel != null && fix != null) {
+        BasicComponent(
+            title = row.title,
+            summary = row.detail,
+            startAction = { StatusDot(row.level) },
+            endActions = {
+                TextButton(text = fixLabel, onClick = fix)
+            }
         )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(row.title, style = MiuixTheme.textStyles.body1, color = MiuixTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                row.detail,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-            )
-        }
-        if (row.fixLabel != null && row.fix != null) {
-            Spacer(Modifier.width(10.dp))
-            TextButton(text = row.fixLabel, onClick = row.fix)
-        }
+    } else {
+        BasicComponent(
+            title = row.title,
+            summary = row.detail,
+            startAction = { StatusDot(row.level) }
+        )
     }
 }
