@@ -207,7 +207,7 @@ fun ConversationScreen(
                             onClick = {
                                 if (selectedRows.isEmpty()) return@clickable
                                 if (selectedRows.none { it.getOrNull(3) == "local" }) {
-                                    Toast.makeText(context, "小米端消息无法删除，仅支持删除本地存档", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "小米实时读到的删不掉（小米互联弹窗里的也一样），点取消退出就行", Toast.LENGTH_SHORT).show()
                                 } else {
                                     showDeleteConfirm = true
                                 }
@@ -425,7 +425,7 @@ fun ConversationScreen(
                 val dev = r.getOrElse(1) { "" }
                 if (dev.isNotEmpty()) append("\n来自设备：").append(dev)
                 append("\n来源：")
-                append(if (r.getOrElse(3) { "" } == "local") "本地存档（可删除）" else "小米端实时（不可删除）")
+                append(if (r.getOrElse(3) { "" } == "local") "本地存档（能删）" else "小米实时读到（删不掉）")
                 append("\n\n正文：\n").append(r.getOrElse(2) { "" }.ifEmpty { "(无正文)" })
             },
             singleConfirmText = "知道了",
@@ -441,13 +441,19 @@ fun ConversationScreen(
             
             title = "删除",
             content = buildString {
-                append("确定要删除该信息吗？")
-                if (skipCount > 0) append("\n小米端实时消息（$skipCount 条）无法删除。")
+                append("确定要删除选中的 ${deletable.size} 条吗？")
+                if (skipCount > 0) append("\n其中 $skipCount 条是小米实时读到的，删不掉。")
             },
             confirmText = "删除",
             confirmDanger = true,
             onConfirm = {
                 state.deleteFlowRows(deletable)
+                Toast.makeText(
+                    context,
+                    if (skipCount > 0) "已删除 ${deletable.size} 条，另有 $skipCount 条实时消息删不掉"
+                    else "已删除 ${deletable.size} 条",
+                    Toast.LENGTH_SHORT
+                ).show()
                 showDeleteConfirm = false
                 selectionMode = false
                 selected = emptySet()

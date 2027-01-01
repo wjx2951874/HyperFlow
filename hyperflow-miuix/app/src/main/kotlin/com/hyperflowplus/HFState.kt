@@ -89,7 +89,7 @@ object HFState {
                             val lf = readHistory()
                             handler.post { if (lf != null && lf != localFlow) localFlow = lf }
                         }
-                        display = if (hist != null) mergeFlow(hist, tagSource(f, "live")) else tagSource(f, "live")
+                        display = if (hist != null) mergeFlow(hist, liveFiltered(f)) else liveFiltered(f)
                     } else {
                         // 小米端实时记录清空/暂无数据 → 本地历史兜底显示（仅本地模式也能看）
                         display = readHistory()
@@ -351,6 +351,18 @@ object HFState {
             else line.replace(Regex(",?\\s*hf_source=\\w+"), "") + ", hf_source=$src"
         }
 
+    /**
+     * live 数据合入显示前统一过一遍已删指纹。
+     *
+     * beta26：之前只有本地历史（persistHistory）过滤了 isDeletedFlowLine，
+     * 而"实时 flow → 界面"这条路径（首屏、refreshFlow、后台重查）都没过滤，
+     * 于是删完立刻被下一轮轮询贴回来 —— 表现就是"删了没反应，退出重进才不见"。
+     */
+    private fun liveFiltered(raw: String): String =
+        tagSource(raw, "live").lines()
+            .filterNot { isDeletedFlowLine(it) }
+            .joinToString("\n")
+
     /** 读取本地历史（App 内消息关闭后仍保留的文件） */
     fun readHistory(): String? {
         val f = historyFile ?: return null
@@ -460,7 +472,7 @@ object HFState {
             val f = runCatching {
                 RootExec.su("content query --uri content://com.android.mms.flow.provider/messageflow 2>&1 | head -60")
             }.getOrNull()
-            val finalF = if (f != null && f.isNotBlank()) tagSource(f, "live") else null
+            val finalF = if (f != null && f.isNotBlank()) liveFiltered(f) else null
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 if (finalF != null && finalF != flow) flow = finalF
                 liveAvailable = finalF != null
@@ -605,7 +617,7 @@ object HFState {
             val archOn = finalCfg != null && runCatching { JSONObject(finalCfg).optBoolean("archive_app", false) }.getOrDefault(false)
             val hist = if (archOn) readHistory() else null
             val mergedFlow = if (finalFlow != null) {
-                if (hist != null) mergeFlow(hist, tagSource(finalFlow, "live")) else tagSource(finalFlow, "live")
+                if (hist != null) mergeFlow(hist, liveFiltered(finalFlow)) else liveFiltered(finalFlow)
             } else {
                 // 小米端实时记录为空 → 本地历史兜底（仅本地模式也能看）
                 hist

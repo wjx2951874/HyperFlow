@@ -366,7 +366,7 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
             // 全是小米端实时消息：数据源在小米端，删除无意义 → 仅提示，不弹删除
             Toast.makeText(
                 androidx.compose.ui.platform.LocalContext.current,
-                "小米端消息无法删除，仅支持删除本地存档",
+                "小米实时读到的删不掉（小米互联弹窗里的也一样），点取消退出就行",
                 Toast.LENGTH_SHORT
             ).show()
             delTarget = null
@@ -377,12 +377,19 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                 title = "删除",
                 content = buildString {
                     append("确定要删除与「$sender」的 ${localRows.size} 条信息吗？")
-                    if (liveCount > 0) append("\n小米端实时消息（$liveCount 条）无法删除。")
+                    if (liveCount > 0) append("\n其中 $liveCount 条是小米实时读到的，删不掉。")
                 },
                 confirmText = "删除",
                 confirmDanger = true,
                 onConfirm = {
                     state.deleteFlowRows(localRows)
+                    // 删完立刻报结果：删了几条、还有几条在小米端删不掉
+                    Toast.makeText(
+                        androidx.compose.ui.platform.LocalContext.current,
+                        if (liveCount > 0) "已删除 ${localRows.size} 条，另有 $liveCount 条实时消息删不掉"
+                        else "已删除 ${localRows.size} 条",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     delTarget = null
                 },
                 onDismiss = { delTarget = null }
@@ -397,7 +404,7 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         if (selLocal.isEmpty()) {
             Toast.makeText(
                 androidx.compose.ui.platform.LocalContext.current,
-                "小米端消息无法删除，仅支持删除本地存档",
+                "小米实时读到的删不掉（小米互联弹窗里的也一样），点取消退出就行",
                 Toast.LENGTH_SHORT
             ).show()
             batchDel = false
@@ -410,12 +417,18 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                 title = "删除",
                 content = buildString {
                     append("确定要删除选中的 ${selLocal.size} 条信息吗？")
-                    if (selLive > 0) append("\n小米端实时消息（$selLive 条）无法删除。")
+                    if (selLive > 0) append("\n其中 $selLive 条是小米实时读到的，删不掉。")
                 },
                 confirmText = "删除",
                 confirmDanger = true,
                 onConfirm = {
                     state.deleteFlowRows(selLocal)
+                    Toast.makeText(
+                        androidx.compose.ui.platform.LocalContext.current,
+                        if (selLive > 0) "已删除 ${selLocal.size} 条，另有 $selLive 条实时消息删不掉"
+                        else "已删除 ${selLocal.size} 条",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     batchDel = false
                     selMode = false
                     selConvos = emptySet()
