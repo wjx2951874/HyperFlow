@@ -149,7 +149,7 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             title = "日志列表",
             backdrop = pageBackdrop,
             progressiveBlur = true,
-            expandable = false,
+            expandable = true,
             scrollBehavior = topBarScrollBehavior,
             backgroundAlpha = { if (logListState.canScrollBackward) 1f else 0f },
             navigationIcon = { MiuixBackButton(onClick = onBack) },

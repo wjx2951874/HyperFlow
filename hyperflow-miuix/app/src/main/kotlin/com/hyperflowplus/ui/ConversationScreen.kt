@@ -341,10 +341,12 @@ fun ConversationScreen(
     val curIndex = menuIndex
     val cur = curIndex?.let { sorted.getOrNull(it) }
     if (cur != null && curIndex != null) {
-        HfAnchoredMenu(
+        // beta21：原来用 Popup 自定位，真机长按直接闪退。改成页面内自绘小浮层，
+        // 尺寸是小米短信那种窄卡片，不再弹整屏大卡。
+        HfBubbleMenu(
             show = true,
-            anchorRect = anchorRect,
-            onDismissRequest = {
+            anchor = anchorRect,
+            onDismiss = {
                 menuIndex = null
                 anchorRect = null
             },

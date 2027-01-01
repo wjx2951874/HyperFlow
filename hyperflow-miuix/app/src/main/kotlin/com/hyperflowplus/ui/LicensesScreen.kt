@@ -130,7 +130,7 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             title = "开放源代码许可",
             backdrop = pageBackdrop,
             progressiveBlur = true,
-            expandable = false,
+            expandable = true,
             scrollBehavior = topBarScrollBehavior,
             backgroundAlpha = { if (pageScroll.canScrollBackward) 1f else 0f },
             navigationIcon = { MiuixBackButton(onClick = onBack) }

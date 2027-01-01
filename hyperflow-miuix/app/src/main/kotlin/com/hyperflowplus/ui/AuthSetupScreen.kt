@@ -128,7 +128,7 @@ fun AuthSetupScreen(state: HFState, onBack: () -> Unit, modifier: Modifier = Mod
             title = "锁屏密码预设置",
             backdrop = pageBackdrop,
             progressiveBlur = true,
-            expandable = false,
+            expandable = true,
             scrollBehavior = topBarScrollBehavior,
             backgroundAlpha = { if (scroll.canScrollBackward) 1f else 0f },
             navigationIcon = { MiuixBackButton(onClick = onBack) }

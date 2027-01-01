@@ -92,7 +92,7 @@ fun AgreementScreen(
                 title = "用户协议",
                 backdrop = glassBackdrop,
                 progressiveBlur = true,
-                expandable = false,
+                expandable = true,
                 scrollBehavior = topAppBarScrollBehavior,
                 // 未滚动 0（无白带），滚动后 1（出现模糊玻璃）—— 与 KSU 一致
                 backgroundAlpha = { if (isScrolled) 1f else 0f },

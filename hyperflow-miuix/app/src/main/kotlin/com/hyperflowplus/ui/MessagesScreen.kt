@@ -151,6 +151,8 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
     var delTarget by remember { mutableStateOf<Pair<String, List<Array<String>>>?>(null) }
     // 1.2.0：长按会话 → 弹出玻璃菜单（不再直接进多选），菜单里选操作
     var menuFor by remember { mutableStateOf<String?>(null) }
+    // beta21：长按菜单改为页面级自绘小浮层，需要记下被长按那一行的窗口矩形
+    var menuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // v0.5.15：会话多选模式（长按进入，学小米短信 ActionMode：勾选 + 底部操作栏）
     var selMode by remember { mutableStateOf(false) }
     var selConvos by remember { mutableStateOf(setOf<String>()) }
@@ -165,14 +167,16 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
     }
     // 小米端读不到数据：当前显示的是本地保存的历史记录（避免误以为小米互联还有数据）
     val localOnly = convos.isNotEmpty() && !state.liveAvailable
+    val pageCtx = androidx.compose.ui.platform.LocalContext.current
     // v0.5.12：滚动 → 全局 tick（驱动玻璃 backdrop 重录）
     val mList = rememberLazyListState()
     LaunchedEffect(mList) {
         androidx.compose.runtime.snapshotFlow { mList.firstVisibleItemIndex to mList.firstVisibleItemScrollOffset }
             .collect { MainHolder.scrollTick++ }
     }
+    Box(modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         state = mList,
         // v0.5.12：悬浮胶囊避让 —— 列表滚到底最后一行停在胶囊上沿（不遮挡）
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -283,49 +287,13 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                 },
                 // 1.2.0：长按改为弹出菜单（小米短信那种），操作都在菜单里选，
                 // 不用先被拽进多选模式再一个个点。
-                onLongClick = { menuFor = sender },
+                onLongClick = { rect ->
+                    menuAnchor = rect
+                    menuFor = sender
+                },
                 onDelete = { delTarget = sender to rows }
             )
-            HfGlassRowMenu(
-                show = menuFor == sender,
-                onDismissRequest = { menuFor = null },
-                entries = listOf(
-                    DropdownItem(
-                        text = "打开会话",
-                        onClick = {
-                            menuFor = null
-                            state.currentConversation = sender to rows
-                        }
-                    ),
-                    DropdownItem(
-                        text = "多选",
-                        onClick = {
-                            menuFor = null
-                            selMode = true
-                            selConvos = selConvos + sender
-                        }
-                    ),
-                    DropdownItem(
-                        text = "复制发送人",
-                        onClick = {
-                            menuFor = null
-                            val cm = rowCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                                as android.content.ClipboardManager
-                            cm.setPrimaryClip(
-                                android.content.ClipData.newPlainText("sender", sender)
-                            )
-                            Toast.makeText(rowCtx, "已复制 $sender", Toast.LENGTH_SHORT).show()
-                        }
-                    ),
-                    DropdownItem(
-                        text = "删除本地存档",
-                        onClick = {
-                            menuFor = null
-                            delTarget = sender to rows
-                        }
-                    )
-                )
-            )
+
             }
             // 行间细分隔线（1.1.0 M15：除最后一行外，消息页会话行之间留 16dp 左缩进）
             if (rows.isNotEmpty()) {
@@ -337,6 +305,57 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
             }
         }
     }
+
+    // 长按浮层：贴被长按的那一行弹出的小卡片（小米短信同款），页面级单实例
+    val curMenuSender = menuFor
+    if (curMenuSender != null) {
+        val curRows = shownConvos.firstOrNull { it.first == curMenuSender }?.second ?: emptyList()
+        HfBubbleMenu(
+            show = true,
+            anchor = menuAnchor,
+            onDismiss = {
+                menuFor = null
+                menuAnchor = null
+            },
+            entries = listOf(
+                DropdownItem(
+                    text = "打开会话",
+                    onClick = {
+                        menuFor = null
+                        state.currentConversation = curMenuSender to curRows
+                    }
+                ),
+                DropdownItem(
+                    text = "多选",
+                    onClick = {
+                        menuFor = null
+                        selMode = true
+                        selConvos = selConvos + curMenuSender
+                    }
+                ),
+                DropdownItem(
+                    text = "复制发送人",
+                    onClick = {
+                        menuFor = null
+                        val cm = pageCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                        cm.setPrimaryClip(
+                            android.content.ClipData.newPlainText("HyperFlow发送人", curMenuSender)
+                        )
+                    }
+                ),
+                DropdownItem(
+                    text = "删除本地存档",
+                    onClick = {
+                        menuFor = null
+                        delTarget = curMenuSender to curRows
+                    }
+                ),
+            )
+        )
+    }
+    }
+
     // 会话删除确认（长按会话 → 删除该会话本地存档；小米端实时消息不允许删除）
     delTarget?.let { (sender, rows) ->
         val localRows = rows.filter { it.getOrNull(3) == "local" }
@@ -416,10 +435,11 @@ private fun ConversationRow(
     isSel: Boolean,
     selectionMode: Boolean,
     onOpen: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (androidx.compose.ui.geometry.Rect) -> Unit,
     onDelete: () -> Unit
 ) {
     val latest = rows.maxByOrNull { timeToEpoch(it[0]) } ?: return
+    var rowRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val initial = remember(sender) { avatarInitial(sender) }
     val avatarColor = remember(sender) { avatarColor(sender) }
     Row(
@@ -429,9 +449,10 @@ private fun ConversationRow(
                 if (isSel) MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
                 else androidx.compose.ui.graphics.Color.Transparent
             )
+            .onGloballyPositioned { rowRect = it.boundsInWindow() }
             .combinedClickable(
                 onClick = onOpen,
-                onLongClick = onLongClick
+                onLongClick = { onLongClick(rowRect) }
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
