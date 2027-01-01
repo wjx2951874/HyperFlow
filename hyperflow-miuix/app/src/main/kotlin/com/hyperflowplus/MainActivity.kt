@@ -405,7 +405,7 @@ fun HyperFlowApp() {
                                             }
                                         ),
                                         DropdownItem(
-                                            text = "正序",
+                                            text = "正序（旧→新）",
                                             selected = !desc,
                                             onClick = {
                                                 state.setSortValue(
@@ -415,7 +415,7 @@ fun HyperFlowApp() {
                                             }
                                         ),
                                         DropdownItem(
-                                            text = "倒序",
+                                            text = "倒序（新→旧）",
                                             selected = desc,
                                             onClick = {
                                                 state.setSortValue(
@@ -431,17 +431,17 @@ fun HyperFlowApp() {
                                             onClick = {}
                                         ),
                                         DropdownItem(
-                                            text = "实时与本地合并",
+                                            text = "全部消息",
                                             selected = state.msgMode == "all",
                                             onClick = { state.setMsgMode("all") }
                                         ),
                                         DropdownItem(
-                                            text = "仅显示实时",
+                                            text = "只看实时",
                                             selected = state.msgMode == "live",
                                             onClick = { state.setMsgMode("live") }
                                         ),
                                         DropdownItem(
-                                            text = "仅显示本地",
+                                            text = "只看本地存档",
                                             selected = state.msgMode == "local",
                                             onClick = { state.setMsgMode("local") }
                                         )

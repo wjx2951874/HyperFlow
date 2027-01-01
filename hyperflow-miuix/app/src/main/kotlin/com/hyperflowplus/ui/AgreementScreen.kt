@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.sp
 import com.hyperflowplus.demu.AgreementDoc
 import com.hyperflowplus.demu.HyperFlowAgreement
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import androidx.compose.foundation.layout.size
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -83,15 +82,7 @@ fun AgreementScreen(
                 progressiveBlur = true,
                 // 官方文档写明 navigationIcon 槽必须用 GlassIconButton 包才有玻璃圆底，
                 // 之前传普通 IconButton → 只有一根裸箭头。
-                navigationIcon = {
-                    GlassIconButton(onClick = onBack) {
-                        top.yukonga.miuix.kmp.basic.Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = "返回",
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
+                navigationIcon = { MiuixBackButton(onClick = onBack) }
             )
         }
     ) { inner ->

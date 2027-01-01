@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -101,25 +102,32 @@ fun HfGlassMenu(
                 .padding(top = 2.dp)
         ) {
             entries.forEach { entry ->
+                if (!entry.enabled) {
+                    /* 分组标题（"排序"/"显示"）：不是操作项，单独一套排版——
+                     * 小字、次要色、上方留白，避免和可点条目混在一起看着像"点不动的一项" */
+                    Text(
+                        text = entry.text,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp)
+                    )
+                } else {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = entry.enabled) {
+                        .clickable {
                             show = false
                             entry.onClick?.invoke()
                         }
-                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = entry.text,
                         style = MiuixTheme.textStyles.body1,
-                        color = when {
-                            !entry.enabled -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f)
-                            entry.selected -> MiuixTheme.colorScheme.primary
-                            else -> MiuixTheme.colorScheme.onSurface
-                        }
+                        color = if (entry.selected) MiuixTheme.colorScheme.primary
+                                else MiuixTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.weight(1f))
                     if (entry.selected) {
@@ -130,6 +138,7 @@ fun HfGlassMenu(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
                 }
             }
         }
@@ -191,14 +200,27 @@ fun HfGlassRowMenu(
     }
 }
 
-/** 统一 MIUI 返回箭头（V0.6.15）：MiuixIcons.Back，32dp 左上标准尺寸，所有二级页共用 */
+/**
+ * 全局统一返回键（1.2.0-beta8）：官方 [GlassIconButton]，圆形玻璃底 + MiuixIcons.Back。
+ *
+ * 过去这里是普通 IconButton，只有一根裸箭头——官方文档写明顶栏
+ * `navigationIcon` 槽要用 GlassIconButton 才有玻璃底。所有二级页共用本函数，
+ * 改这一处就全站生效：
+ *  - 在 GlassTopAppBar 里调用时，从 LocalGlassHeaderContext 自动继承材质/尺寸/圆形轮廓；
+ *  - 在普通 TopAppBar 或页面内直接调用时，从 LocalGlassBackdrop 取 backdrop，
+ *    有真实背景则做模糊玻璃，没有则回退官方的不透明圆底，不会出现"空白方块"。
+ */
 @Composable
 fun MiuixBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onClick, modifier = modifier) {
+    GlassIconButton(
+        onClick = onClick,
+        modifier = modifier,
+        backdrop = LocalGlassBackdrop.current,
+    ) {
         Icon(
             imageVector = MiuixIcons.Back,
             contentDescription = "返回",
-            modifier = Modifier.size(32.dp)
+            modifier = Modifier.size(24.dp)
         )
     }
 }
