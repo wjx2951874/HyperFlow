@@ -121,11 +121,12 @@ private val FEATURES = listOf(
     ),
     Feat(
         art = FeatArt.CLONE,
-        title = "分身通知，直接落到分身",
-        subtitle = "另一台设备点开，不会先闪一下主应用",
-        body = "999 空间的微信、QQ 分身通知能单独转过去，标题带【双开】前缀，前缀可自己改。" +
-                "以前点开会先把主应用拉起来再切过去，两个微信一起被控住；" +
-                "现在直接进分身，主应用不会被顺带拉起。",
+        title = "分身通知也能转过去",
+        subtitle = "主应用的通知会转，分身的不一定转",
+        body = "打开这个开关，999 空间里微信、QQ 分身收到的通知也会流转到另一台手机或平板，" +
+                "标题带着【双开】前缀（前缀可以自己改），到那边一眼能分清是哪条。" +
+                "顺手还修了一件事：在那台设备上点开这条通知，只进分身，" +
+                "主应用不会被顺带拉起、也不会一起被控住。",
         where = "「功能」→ 通知流转 → 应用双开流转",
     ),
     Feat(
@@ -1218,15 +1219,19 @@ private fun AfterArt(kind: FeatArt) {
                 AppNoticeCard(PKG_WECHAT, "微信", "李雷", "在吗？今晚的作业发我一份", null)
             }
             FeatArt.CLONE -> {
-                /* 这条是分身发出来的通知，标题带着【双开】前缀 —— badge 直接标"分身"，
-                 * 免得看图的人以为这是主应用的通知 */
+                /* 这个开关主要干的事是"把分身那条通知也转过去"，不是"点开之后开哪个应用"。
+                 * 所以图按通知走：这台手机分身收到 → 另一台设备上也弹出同一条。
+                 * "点开只进分身"是顺带的效果，压成底下一行小字，不占主画面。 */
+                DeviceChip("手机 · 微信分身收到通知", "标题带【双开】前缀", dim = false)
+                VLink(ok = true, note = "转过去")
+                TargetHint("另一台手机 / 平板")
                 AppNoticeCard(PKG_WECHAT, "微信", "【双开】李雷", "在吗？今晚的作业发我一份", "分身")
-                VLink(ok = true, note = "在另一台设备上点开它")
-                TargetHint("另一台手机 / 平板 · 只开了分身")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MiniAppCard("主应用 · 没被唤起", dim = true)
-                    MiniAppCard("分身 · 已打开", dim = false, badge = "双开")
-                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "点开它只进分身，主应用不会被拉起",
+                    fontSize = 10.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                )
             }
             FeatArt.STRAIGHT -> {
                 TargetHint("平板 / 电脑上的妙享桌面，正在连这台手机")
@@ -1501,54 +1506,6 @@ private fun rememberPkgIcon(pkg: String): ImageBitmap? {
             drawable.draw(canvas)
             bitmap.asImageBitmap()
         }.getOrNull()
-    }
-}
-
-/** 应用小卡：主应用淡、分身亮，分身右上角带"双开" */
-@Composable
-private fun MiniAppCard(sub: String, dim: Boolean, badge: String? = null) {
-    val a = if (dim) 0.4f else 1f
-    Column(
-        modifier = Modifier
-            .width(126.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                MiuixTheme.colorScheme.surface.copy(alpha = if (dim) 0.45f else 1f)
-            )
-            .border(
-                1.dp,
-                MiuixTheme.colorScheme.outline.copy(alpha = if (dim) 0.35f else 0.7f),
-                RoundedCornerShape(16.dp),
-            )
-            .padding(horizontal = 11.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(PKG_WECHAT, "微信")
-            if (badge != null) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    badge,
-                    fontSize = 9.sp,
-                    color = MiuixTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                        .padding(horizontal = 5.dp, vertical = 1.5.dp),
-                )
-            }
-        }
-        Text(
-            "微信",
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MiuixTheme.colorScheme.onSurface.copy(alpha = a),
-        )
-        Text(
-            sub,
-            fontSize = 10.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = a),
-        )
     }
 }
 

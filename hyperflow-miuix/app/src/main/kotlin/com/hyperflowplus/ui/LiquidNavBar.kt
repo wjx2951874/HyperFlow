@@ -1,12 +1,16 @@
 package com.hyperflowplus.ui
 
-// 底部导航栏 —— 1.2.0：两套玻璃并存，用户自选。
+// 底部导航栏 —— 1.2.1：四种形态全部落在 miuix 官方组件上，工程内不再含第三方移植代码。
 //   standard   默认：Miuix NavigationBar（贴底）
-//   floating   悬浮：miuix-glass 官方 GlassNavigationBar，backdrop 传 null → 纯材质不折射
-//   liquid     iOS 液态玻璃：InstallerX 移植的 FloatingBottomBar（Lens/Vibrancy/CombinedBackdrop
-//              自写折射那一套），柔和液态透镜观感
-//   miuixglass 柔光玻璃：官方 miuix-glass GlassNavigationBar + 真实 layerBackdrop 采样页面内容
-// 两套实现都保留（FloatingBottomBar + liquid/ + animation/ 与官方组件各管一态），互不影响。
+//   floating   悬浮：官方 GlassNavigationBar，backdrop 传 null → 纯材质不折射
+//   miuixglass 柔光玻璃：官方 GlassNavigationBar + 真实 layerBackdrop 采样页面内容
+//   liquid     液态玻璃：同上，但把官方 GlassStyle 的折射率调强（GlassRefract.ior）——
+//              折射由 miuix 官方 shader 完成，边缘位移靠 ior 而非自制 AGSL
+//
+// 说明：liquid 这一态此前是 InstallerX 的 FloatingBottomBar（GPL-3.0）移植，
+// 为满足闭源发布要求已整体移除——连同 animation/ 的三个 GPL 文件、util/DragGestureInspector
+// 与 liquid/ 那套自制折射 shader。现在这一态的拖拽、指示器、惯性、选中态全部由
+// 官方 GlassNavigationBar 负责，本项目只提供样式参数。
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,45 +19,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Badge
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassRefract
+import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-// ===== 背景捕获宿主（主底栏的 backdrop 由 MainActivity 在内容区挂载）=====
-
-val LocalLiquidBackdrop = compositionLocalOf<Backdrop?> { null }
-
-@Composable
-fun BarBlurHost(enabled: Boolean, content: @Composable () -> Unit) {
-    val surface = MiuixTheme.colorScheme.surface
-    val backdrop = if (enabled) {
-        rememberLayerBackdrop {
-            drawRect(surface)
-            drawContent()
-        }
-    } else {
-        null
-    }
-    CompositionLocalProvider(LocalLiquidBackdrop provides backdrop) { content() }
-}
 
 // ===== 普通模式：Miuix NavigationBar =====
 
@@ -62,7 +45,6 @@ private fun PlainBar(
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
     items: List<Pair<ImageVector, String>>,
-    badgeIndex: Int?,
 ) {
     NavigationBar {
         items.forEachIndexed { i, (icon, label) ->
@@ -77,16 +59,17 @@ private fun PlainBar(
     }
 }
 
-// ===== 柔光玻璃：miuix-glass 官方 GlassNavigationBar =====
+// ===== 玻璃形态：miuix-glass 官方 GlassNavigationBar =====
 
 @Composable
-private fun MiuixGlassBar(
+private fun GlassBar(
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
     items: List<Pair<ImageVector, String>>,
     backdrop: LayerBackdrop?,
     badgeIndex: Int?,
     navBottom: Dp,
+    style: GlassStyle?,
 ) {
     // 角标：官方 GlassNavigationItem 自带 badge 槽（内部 BadgedBox），
     // lambda 显式标 @Composable 函数类型，否则非 Composable 上下文推断不出来。
@@ -100,6 +83,9 @@ private fun MiuixGlassBar(
         )
     }
     val bd: Backdrop? = backdrop
+    // 风格未指定时取官方默认（内部按明暗挑一套），指定了就按传入的走
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val effectiveStyle = style ?: GlassDefaults.style(dark)
     Box(
         // 1.1.0 M12 指标：无导航条离底 28dp，有 inset 时 8dp+inset（组件侧关掉自带 inset 填充，避免叠加）
         modifier = Modifier
@@ -119,52 +105,7 @@ private fun MiuixGlassBar(
                 .padding(horizontal = 24.dp)
                 .widthIn(max = 400.dp),
             defaultWindowInsetsPadding = false,
-        )
-    }
-}
-
-// ===== iOS 风格液态玻璃：InstallerX 移植的 FloatingBottomBar =====
-
-@Composable
-private fun IosLiquidBar(
-    selectedTabIndex: Int,
-    onTabSelected: (Int) -> Unit,
-    items: List<Pair<ImageVector, String>>,
-    backdrop: LayerBackdrop?,
-    navBottom: Dp,
-    // 1.2.0：悬浮 = Blur（有模糊无折射，KSU 悬浮同款）；液态玻璃 = LiquidGlass（折射色散全开）
-    mode: FloatingBottomBarMode = FloatingBottomBarMode.LiquidGlass,
-) {
-    // backdrop 由 MainActivity 在 Scaffold 内容区挂 layerBackdrop 捕获页面内容
-    // （InstallerX 同款结构：胶囊在内容层之外绘制，采样不卷入自身，不递归不闪退）
-    val bd = backdrop ?: rememberLayerBackdrop()
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = if (navBottom != 0.dp) 8.dp + navBottom else 28.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        FloatingBottomBar(
-            items = items,
-            selectedIndex = { selectedTabIndex },
-            onSelected = onTabSelected,
-            backdrop = bd,
-            mode = mode,
-            iconContent = { item, _ ->
-                Icon(
-                    imageVector = item.first,
-                    contentDescription = null,
-                    tint = LocalFloatingBottomBarContentColor.current,
-                    modifier = Modifier.size(24.dp)
-                )
-            },
-            labelContent = { item, _ ->
-                Text(
-                    item.second,
-                    fontSize = 11.sp,
-                    color = LocalFloatingBottomBarContentColor.current
-                )
-            },
+            style = effectiveStyle,
         )
     }
 }
@@ -187,28 +128,33 @@ fun LiquidNavBar(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     when {
-        !floatEnabled -> PlainBar(selectedTabIndex, onTabSelected, items, badgeIndex)
-        // 柔光玻璃：官方 GlassNavigationBar + 官方模糊材质（KSU 非悬浮形态）
-        miuixGlass -> MiuixGlassBar(
+        !floatEnabled -> PlainBar(selectedTabIndex, onTabSelected, items)
+        // 柔光玻璃：官方 GlassNavigationBar + 官方模糊材质 + 真实 backdrop
+        miuixGlass -> GlassBar(
             selectedTabIndex, onTabSelected, items,
             backdrop = if (glassEnabled) backdrop else null,
             badgeIndex = badgeIndex,
             navBottom = navBottom,
+            style = null,
         )
-        // 液态玻璃（iOS）：InstallerX/KSU FloatingBottomBar，折射+色散全开
-        iosLiquid -> IosLiquidBar(
+        // 液态玻璃：官方组件 + 强折射样式（ior 拉高 → 边缘透镜位移明显，色散由官方 shader 自带）
+        iosLiquid -> {
+            val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+            GlassBar(
+                selectedTabIndex, onTabSelected, items,
+                backdrop = if (glassEnabled) backdrop else null,
+                badgeIndex = badgeIndex,
+                navBottom = navBottom,
+                style = GlassDefaults.style(dark).copy(refract = GlassRefract(1.8f)),
+            )
+        }
+        // 悬浮：官方组件，不传 backdrop → 只有材质模糊，不采样页面（不会出现折射错位）
+        else -> GlassBar(
             selectedTabIndex, onTabSelected, items,
-            backdrop = if (glassEnabled) backdrop else null,
+            backdrop = null,
+            badgeIndex = badgeIndex,
             navBottom = navBottom,
-            mode = FloatingBottomBarMode.LiquidGlass,
-        )
-        // 悬浮：同一条 FloatingBottomBar，但只上模糊材质、不做折射 ——
-        // 这才是「悬浮」原本的观感（KSU 打开悬浮也是它），官方无 backdrop 的材质胶囊看着像系统自带的。
-        else -> IosLiquidBar(
-            selectedTabIndex, onTabSelected, items,
-            backdrop = if (glassEnabled) backdrop else null,
-            navBottom = navBottom,
-            mode = FloatingBottomBarMode.Blur,
+            style = null,
         )
     }
 }

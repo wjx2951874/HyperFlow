@@ -116,14 +116,6 @@ private val LIBS = listOf(
         licenseText = APACHE2,
     ),
     Lib(
-        name = "KernelSU",
-        author = "tiann",
-        license = "GPL-3.0",
-        url = "https://github.com/tiann/KernelSU",
-        desc = "界面结构照着它的 AboutMiuix 写：大标题进度、顶栏渐显、二级清单页。",
-        licenseText = GPL3,
-    ),
-    Lib(
         name = "LSPosed",
         author = "LSPosed",
         license = "GPL-3.0",
