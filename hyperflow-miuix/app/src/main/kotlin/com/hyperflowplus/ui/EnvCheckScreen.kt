@@ -157,17 +157,17 @@ fun EnvCheckScreen(
         ),
         CheckRow(
             "LSPosed 框架",
-            if (lspdAlive == true) "守护进程在运行" else "未运行，模块不会被注入",
+            if (lspdAlive == true) "守护进程在运行" else "未运行，模块无法注入",
             if (lspdAlive == true) 3 else 0
         ),
         CheckRow(
             "模块连接",
-            if (fw.active) "已连接 ${fw.frameworkName} ${fw.frameworkVersion}".trim() else "模块未启用，或被框架禁用",
+            if (fw.active) "已连接 ${fw.frameworkName} ${fw.frameworkVersion}".trim() else "模块未启用，或已被框架禁用",
             if (fw.active) 3 else 0
         ),
         CheckRow(
             "小米互联服务",
-            if (milinkInstalled) "已安装" else "未安装，通知与短信流转都不可用",
+            if (milinkInstalled) "已安装" else "未安装，通知与短信流转不可用",
             if (milinkInstalled) 3 else 0
         ),
     )
@@ -195,9 +195,9 @@ fun EnvCheckScreen(
                 CheckRow(
                     "妙享直通 · 信任服务",
                     when {
-                        !trustInstalled -> "这台手机没有信任服务，开着也用不了"
+                        !trustInstalled -> "设备未安装信任服务，该功能不会生效"
                         fw.scoped("com.xiaomi.trustservice") -> "已勾选 · 连接时自动填密码"
-                        else -> "缺 com.xiaomi.trustservice 作用域"
+                        else -> "未勾选 com.xiaomi.trustservice 作用域"
                     },
                     if (ok) 3 else 1,
                     fixLabel = if (!trustInstalled) "关掉功能" else null,
@@ -211,9 +211,9 @@ fun EnvCheckScreen(
                 CheckRow(
                     "双开流转 · 分身",
                     when {
-                        !mirrorInstalled -> "这台手机没有分身服务，开着也用不了"
+                        !mirrorInstalled -> "设备未安装分身服务，该功能不会生效"
                         fw.scoped("com.xiaomi.mirror") -> "已勾选 · 双开通知可流转"
-                        else -> "缺 com.xiaomi.mirror 作用域"
+                        else -> "未勾选 com.xiaomi.mirror 作用域"
                     },
                     if (ok) 3 else 1,
                     fixLabel = if (!mirrorInstalled) "关掉功能" else null,
@@ -226,7 +226,7 @@ fun EnvCheckScreen(
                 CheckRow(
                     "来电流转 · 电话",
                     if (fw.scoped("com.android.incallui")) "已勾选 · 亮屏来电也能流转"
-                    else "缺 com.android.incallui 作用域，只能锁屏流转",
+                    else "未勾选 com.android.incallui 作用域，来电仅在锁屏时流转",
                     if (fw.scoped("com.android.incallui")) 3 else 1
                 )
             )
@@ -274,6 +274,9 @@ fun EnvCheckScreen(
                     if (!checking) {
                         checking = true
                         detected = !detected
+                        android.widget.Toast.makeText(
+                            ctx, "正在重新检测…", android.widget.Toast.LENGTH_SHORT
+                        ).show()
                     }
                 },
                 size = 40.dp
@@ -324,7 +327,7 @@ fun EnvCheckScreen(
                     if (!fw.active) {
                         BasicComponent(
                             title = "模块还没连上框架",
-                            summary = "作用域读不到。先解决上面「模块连接」那一项。"
+                            summary = "无法读取作用域，请先处理上方「模块连接」项。"
                         )
                     } else {
                         scopeRows.forEach { CheckItem(it) }
@@ -335,7 +338,7 @@ fun EnvCheckScreen(
 
         item(key = "hint") {
             Text(
-                "作用域读的是 LSPosed 框架上报的配置。勾选后要重启手机才生效。",
+                "作用域状态取自 LSPosed 框架上报的配置，勾选后需重启设备方可生效。",
                 fontSize = 13.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier
@@ -358,8 +361,8 @@ fun EnvCheckScreen(
                 ) {
                     Column {
                         BasicComponent(
-                            title = "去 LSPosed 里勾上",
-                            summary = "模块 → HyperFlow → 作用域，勾下面这几个包，然后重启手机"
+                            title = "在 LSPosed 中勾选",
+                            summary = "路径：模块 → HyperFlow → 作用域，勾选下列包后重启设备"
                         )
                         missingPkgs.forEach { pkg ->
                             BasicComponent(

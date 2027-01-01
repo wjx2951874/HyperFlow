@@ -170,7 +170,7 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
         "force" -> ConfirmDialog(
             show = true,
             
-            title = "你确定要开启解锁时流转嘛？",
+            title = "开启解锁时流转？",
             content = "开启后，解锁时会模拟为锁屏状态，让小米互联中已开启应用（电话、短信、微信、QQ 等）的通知流转至其他设备。OS4 设备能够智能转为 VoIP 来电并可被接听。",
             onConfirm = { state.set("force_transfer", true); pendingToggle = null },
             onDismiss = { pendingToggle = null }
@@ -178,7 +178,7 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
         "clone" -> ConfirmDialog(
             show = true,
             
-            title = "你确定要开启应用双开流转嘛？",
+            title = "开启应用双开流转？",
             content = "开启后，在小米互联中已开启通知流转的应用（微信、QQ、钉钉 等）的双开应用通知也会被流转至其他设备，在同一局域网内还可以镜像回复。标题前还可自定义前缀用于区分通知来源。",
             onConfirm = { state.set("clone_transfer", true); pendingToggle = null },
             onDismiss = { pendingToggle = null }
@@ -186,7 +186,7 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
         "archive" -> ConfirmDialog(
             show = true,
             
-            title = "你确定要开启 App 内消息嘛？",
+            title = "开启 App 内消息？",
             content = "开启后，其他设备通过小米互联流转到本设备的短信会显示在本 App 的消息页面。开启期间会实时读取短信并保存到本机，历史短信可长久查看。关闭本功能时，可自由选择是否保留已存储在本地的短信记录。",
             onConfirm = { state.set(Config.KEY_ARCHIVE_APP, true); pendingToggle = null },
             onDismiss = { pendingToggle = null }
@@ -194,7 +194,7 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
         "sms" -> ConfirmDialog(
             show = true,
             
-            title = "你确定要开启写入系统短信嘛？",
+            title = "开启写入系统短信？",
             content = "开启后，流转短信会写入系统收件箱。在另一台设备获得Root权限并安装本模块后可尝试打开，否则不建议打开，存在重复互联，写入成功但不显示等问题。（遇到问题请第一时间关闭该功能）",
             countdownSec = 5,
             onConfirm = { state.set(Config.KEY_SMS_PERSIST, true); pendingToggle = null },
@@ -203,7 +203,7 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
         "silent_auth" -> ConfirmDialog(
             show = true,
             
-            title = "你确定要开启妙享直通嘛？",
+            title = "开启妙享直通？",
             content = "开启后，其他设备通过小米妙享桌面连接该设备被要求输入密码完成验证或授权时，会自动填入此前在该设备解锁或授权时读取到的密码完成验证。\n\n相关数据均存储在本地，若担心安全问题，请勿开启此功能。",
             countdownSec = 5,
             onConfirm = { state.set("silent_auth", true); pendingToggle = null },

@@ -21,6 +21,7 @@ sealed interface Route : NavKey {
     /** 开源许可（关于页入口） */
     @Serializable
     data object Licenses : Route
+    data object Contributors : Route
 
     /** 用户协议与隐私政策（关于页入口，1.2.0 起独立成页） */
     @Serializable
