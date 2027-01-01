@@ -48,6 +48,44 @@ object ContributorsApi {
     private const val KEY_JSON = "cache_json"
     private const val KEY_TIME = "cache_time"
 
+    /**
+     * 内置基线名单：GitHub 上 v1.1.0 更新日志里逐个点名的酷安用户。
+     *
+     * 远端接口（admin.handemu.com/api/contributors）还没部署，先拿这批垫上，
+     * 免得致谢页一直空着。远端一旦拉到就以远端为准（远端可以改版本、补条目、配头像）。
+     * 条目文案照 update 日志原话收敛，不替他们加戏。
+     */
+    private val BASELINE: List<Contributor> = listOf(
+        Contributor(
+            name = "Lxithral",
+            handle = "酷安 UID 29830069",
+            avatar = "",
+            url = "https://www.coolapk.com/u/29830069",
+            contributions = listOf(Contribution("v1.1.0", "提议并协助重做了主题设置与整体界面")),
+        ),
+        Contributor(
+            name = "巛秀儿",
+            handle = "酷安 UID 1307807",
+            avatar = "",
+            url = "https://www.coolapk.com/u/1307807",
+            contributions = listOf(Contribution("v1.1.0", "提议并协助做了解锁时的来电流转")),
+        ),
+        Contributor(
+            name = "柴宝柴宝",
+            handle = "酷安 UID 2829150",
+            avatar = "",
+            url = "https://www.coolapk.com/u/2829150",
+            contributions = listOf(Contribution("v1.1.0", "反馈双开通知流转会连带拉起主应用的问题")),
+        ),
+        Contributor(
+            name = "鱼浴于雨",
+            handle = "酷安 UID 669124",
+            avatar = "",
+            url = "https://www.coolapk.com/u/669124",
+            contributions = listOf(Contribution("v1.1.0", "提议支持识别更多 Root 管理器的授权状态")),
+        ),
+    )
+
     /** 解析 + 缓存。返回 null 表示这次没拿到（会自动读缓存） */
     fun refresh(ctx: Context): List<Contributor>? {
         val fetched = runCatching { fetch() }.getOrNull()
@@ -59,7 +97,8 @@ object ContributorsApi {
         }
         val json = fetched
             ?: ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY_JSON, null)
-        return json?.let { runCatching { parse(it) }.getOrNull() }
+        // 远端与缓存都没有时返回内置基线，不让页面停在空态
+        return json?.let { runCatching { parse(it) }.getOrNull() } ?: BASELINE
     }
 
     /** 上次成功拉取的时间，0 = 从没成功过 */

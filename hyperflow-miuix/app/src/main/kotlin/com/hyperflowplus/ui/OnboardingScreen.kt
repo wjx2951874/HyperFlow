@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -98,7 +99,49 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private const val STEP_WELCOME = 0
 private const val STEP_TERMS = 1
 private const val STEP_ACTIVATE = 2
-private const val STEP_DONE = 3
+
+/* 1.2.0-beta55：激活之后插进功能介绍，一个功能一页。
+ * 为什么放在激活之后：功能页是"这东西能干嘛"，激活是"能不能用"，
+ * 先用不了的东西讲半天没意义；何况激活没过根本进不来主界面。
+ * 图不是找的素材、也不是 AI 画的插画 —— 是按本应用真实界面元素
+ * （来电卡片、双开角标、密码点阵、通知条 + 气泡）现场画的矢量示意，
+ * 跟随深浅色和 AMOLED 纯黑，缩放不糊，不会出现"图里那个界面根本不存在"。 */
+private val FEATURES = listOf(
+    Feat(
+        art = FeatArt.LOCK,
+        title = "亮屏也能流转",
+        subtitle = "手机正亮着屏，来电照样转到另一边",
+        body = "以前只有锁屏时来电才会流转，解锁状态下另一台设备接不到。现在亮屏也流转，" +
+                "平板那边能直接接起来。",
+        where = "「功能」→ 通知流转 → 解锁时流转",
+    ),
+    Feat(
+        art = FeatArt.CLONE,
+        title = "双开只开分身",
+        subtitle = "点分身的通知，不会把主应用一块拽起来",
+        body = "在另一台设备上点双开应用的通知，只拉起分身；主应用不会跟着被拉到前台，也不会盖在上面。",
+        where = "「功能」→ 通知流转 → 应用双开流转",
+    ),
+    Feat(
+        art = FeatArt.STRAIGHT,
+        title = "远控不用输密码",
+        subtitle = "平板或电脑上的妙享桌面，锁屏直接过",
+        body = "用妙享桌面操控这台手机时，验证这一步由模块自己完成，不用每次手打锁屏密码。" +
+                "密码只存在本机。",
+        where = "「功能」→ 设备协同 → 妙享直通",
+    ),
+    Feat(
+        art = FeatArt.SMS,
+        title = "流转短信留底",
+        subtitle = "另一台设备收到的短信，这边也存一份",
+        body = "流转过来的短信会归档到「消息」页，翻得到、也搜得到；" +
+                "想让系统短信里也有，把「写入系统短信」一并打开就行。",
+        where = "「功能」→ 短信持久化 → App 内消息",
+    ),
+)
+
+private const val STEP_FEAT0 = 3
+private const val STEP_DONE = STEP_FEAT0 + 4
 
 @Composable
 fun OnboardingScreen(state: HFState) {
@@ -159,7 +202,8 @@ fun OnboardingScreen(state: HFState) {
                         DemuActivation.FollowState.FOLLOWING -> {
                             DemuActivation.activate(context, r.name ?: who, r.uid)
                             DemuActivation.event(context, "activation_ok")
-                            step = STEP_DONE
+                            // 激活过了先走功能介绍，再收尾
+                            step = STEP_FEAT0
                         }
                         DemuActivation.FollowState.NOT_FOLLOWING -> {
                             DemuActivation.event(context, "activation_denied")
@@ -172,7 +216,7 @@ fun OnboardingScreen(state: HFState) {
                             DemuActivation.activate(context, who, null)
                             DemuActivation.markPending(context, who)
                             DemuActivation.event(context, "activation_pending")
-                            step = STEP_DONE
+                            step = STEP_FEAT0
                         }
                     }
                 }
@@ -224,6 +268,9 @@ fun OnboardingScreen(state: HFState) {
                         },
                     )
 
+                    /* 功能介绍：一个功能一页，图在上、话在下 */
+                    in STEP_FEAT0 until STEP_DONE -> FeaturePage(FEATURES[step - STEP_FEAT0])
+
                     else -> CenteredFinish()
                 }
             }
@@ -234,22 +281,23 @@ fun OnboardingScreen(state: HFState) {
                         STEP_TERMS -> termsChecked
                         else -> !busy
                     },
-                    primaryText = when (step) {
-                        STEP_TERMS -> "继续"
-                        STEP_ACTIVATE -> if (busy) "正在校验" else "激活并进入"
+                    primaryText = when {
+                        step == STEP_TERMS -> "继续"
+                        step == STEP_ACTIVATE -> if (busy) "正在校验" else "激活并进入"
+                        step in STEP_FEAT0 until STEP_DONE -> "下一个"
                         else -> "开始使用"
                     },
                     primaryLoading = step == STEP_ACTIVATE && busy,
                     onBack = { step -= 1 },
                     onPrimary = {
-                        when (step) {
-                            STEP_TERMS -> {
+                        when {
+                            step == STEP_TERMS -> {
                                 DemuActivation.recordAgreement(context)
                                 step = if (DemuActivation.isActivated(context)) STEP_DONE else STEP_ACTIVATE
                             }
-                            STEP_ACTIVATE -> doActivate()
-                            STEP_DONE -> finish()
-                            else -> {}
+                            step == STEP_ACTIVATE -> doActivate()
+                            step < STEP_DONE -> step += 1
+                            else -> finish()
                         }
                     },
                 )
@@ -808,6 +856,7 @@ private fun CenteredFinish() {
  */
 @Composable
 private fun rememberAppIcon(): ImageBitmap? {
+
     val context = LocalContext.current
     val density = LocalDensity.current
     val px = with(density) { 128.dp.roundToPx() }
@@ -822,5 +871,317 @@ private fun rememberAppIcon(): ImageBitmap? {
             drawable.draw(canvas)
             bitmap.asImageBitmap()
         }.getOrNull()
+    }
+}
+
+// ---------------------------------------------------------------- 功能介绍页
+
+/** 四个功能的示意图类型：都是按本应用真实界面元素画的矢量片段 */
+private enum class FeatArt { LOCK, CLONE, STRAIGHT, SMS }
+
+private data class Feat(
+    val art: FeatArt,
+    val title: String,
+    val subtitle: String,
+    val body: String,
+    val where: String,
+)
+
+/**
+ * 一个功能一页：图在上（[FeatStage]），标题、说明、以及"去哪打开"在下。
+ *
+ * 为什么图放最上面：这页就靠图说话，图在顶上第一眼就能读到"这功能长什么样"；
+ * 文字只补充图里看不出来的部分（限制、副作用、开关位置）。
+ */
+@Composable
+private fun FeaturePage(f: Feat) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        FeatStage(f.art)
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = f.title,
+            style = MiuixTheme.textStyles.title1,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = f.subtitle,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 460.dp),
+        )
+        Spacer(Modifier.height(18.dp))
+        AppCard {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
+                Text(
+                    text = f.body,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = f.where,
+                    fontSize = 12.5.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+/**
+ * 示意图舞台：固定 196dp 高，里面按功能摆真实界面的迷你片段。
+ * 所有元素取主题色，深浅色与 AMOLED 纯黑下都成立，不做位图、不用外部素材。
+ */
+@Composable
+private fun FeatStage(kind: FeatArt) {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(196.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when (kind) {
+                FeatArt.LOCK -> {
+                    CallSlice(dim = true)
+                    ArtLink()
+                    CallSlice(dim = false, tag = "已转到平板")
+                }
+                FeatArt.CLONE -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MiniAppCard(title = "微信", sub = "主应用", dim = true)
+                    MiniAppCard(title = "微信", sub = "分身 · 只开这一个", dim = false, badge = "双开")
+                }
+                FeatArt.STRAIGHT -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "锁屏密码",
+                        fontSize = 11.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    PinDots()
+                    Text(
+                        "已自动填入",
+                        fontSize = 10.sp,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                FeatArt.SMS -> {
+                    NoticeSlice()
+                    ArtLink()
+                    BubbleSlice()
+                }
+            }
+        }
+    }
+}
+
+/** 来电卡片：dim = 锁屏那张（淡），另一台设备那张带"已转到平板"角标 */
+@Composable
+private fun CallSlice(dim: Boolean, tag: String? = null) {
+    val a = if (dim) 0.4f else 1f
+    Row(
+        modifier = Modifier
+            .width(270.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = if (dim) 0.45f else 1f))
+            .border(
+                1.dp,
+                MiuixTheme.colorScheme.outline.copy(alpha = if (dim) 0.5f else 1f),
+                RoundedCornerShape(18.dp),
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("王", fontSize = 12.sp, color = MiuixTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "王小明",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = a),
+            )
+            Text(
+                "来电 · 138****6621",
+                fontSize = 10.5.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = a),
+            )
+        }
+        if (tag != null) {
+            Text(
+                tag,
+                fontSize = 9.5.sp,
+                color = MiuixTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+        } else {
+            Box(Modifier.size(24.dp).clip(CircleShape).background(MiuixTheme.colorScheme.error.copy(alpha = 0.85f)))
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(24.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary))
+        }
+    }
+}
+
+/** 两段之间的竖直连接线（表示"这一条传到了那边"） */
+@Composable
+private fun ArtLink() {
+    Box(
+        Modifier
+            .width(1.5.dp)
+            .height(12.dp)
+            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.8f))
+    )
+}
+
+/** 应用小卡：主应用淡、分身亮，分身右上角带"双开" */
+@Composable
+private fun MiniAppCard(title: String, sub: String, dim: Boolean, badge: String? = null) {
+    val a = if (dim) 0.4f else 1f
+    Column(
+        modifier = Modifier
+            .width(120.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = if (dim) 0.45f else 1f))
+            .border(
+                1.dp,
+                MiuixTheme.colorScheme.outline.copy(alpha = if (dim) 0.5f else 1f),
+                RoundedCornerShape(16.dp),
+            )
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.18f))
+            )
+            if (badge != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    badge,
+                    fontSize = 9.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Text(
+            title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onSurface.copy(alpha = a),
+        )
+        Text(
+            sub,
+            fontSize = 10.5.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = a),
+        )
+    }
+}
+
+/** 密码点阵：前四位填上，表示已经自动补好了 */
+@Composable
+private fun PinDots() {
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        repeat(3) { r ->
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                repeat(3) { c ->
+                    val filled = r * 3 + c < 4
+                    Box(
+                        Modifier
+                            .size(15.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (filled) MiuixTheme.colorScheme.primary
+                                else MiuixTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 系统通知样式的一条短消息 */
+@Composable
+private fun NoticeSlice() {
+    Row(
+        modifier = Modifier
+            .width(270.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MiuixTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.18f))
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("信息", fontSize = 12.5.sp, color = MiuixTheme.colorScheme.onSurface)
+            Text(
+                "另一台设备收到 · 刚刚",
+                fontSize = 10.5.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+}
+
+/** 归档到消息页后的样子：左侧两张接收气泡 */
+@Composable
+private fun BubbleSlice() {
+    Column(
+        modifier = Modifier.width(270.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        listOf("【中国移动】您本月流量已用 80%", "【工商银行】尾号 6621 入账 500.00").forEach { t ->
+            Text(
+                t,
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MiuixTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
     }
 }
