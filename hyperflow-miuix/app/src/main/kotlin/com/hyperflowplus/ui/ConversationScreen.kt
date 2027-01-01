@@ -508,9 +508,15 @@ fun ConversationScreen(
     if (showDeleteConfirm) {
         val deletable = selectedRows.filter { it.getOrNull(3) == "local" }
         val skipCount = selectedRows.size - deletable.size
-        ConfirmDialog(
+        // 一条都删不掉：别再问"确定删除 0 条吗"，直接说删不了，只给"知道了"
+        if (deletable.isEmpty()) {
+            CannotDeleteDialog(
+                show = true,
+                onDismiss = { showDeleteConfirm = false }
+            )
+        } else ConfirmDialog(
             show = showDeleteConfirm,
-            
+
             title = "删除",
             content = buildString {
                 append("确定要删除选中的 ${deletable.size} 条吗？")

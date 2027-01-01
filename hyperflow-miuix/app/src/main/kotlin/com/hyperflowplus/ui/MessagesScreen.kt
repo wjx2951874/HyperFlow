@@ -408,13 +408,8 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         val localRows = rows.filter { it.getOrNull(3) == "local" }
         val liveCount = rows.size - localRows.size
         if (localRows.isEmpty()) {
-            // 全是小米端实时消息：数据源在小米端，删除无意义 → 仅提示，不弹删除
-            Toast.makeText(
-                pageCtx,
-                "小米实时读到的删不掉（小米互联弹窗里的也一样），点取消退出就行",
-                Toast.LENGTH_SHORT
-            ).show()
-            delTarget = null
+            // 全是小米端实时消息：一条都删不掉 → 只说明情况 + "知道了"，不给删除按钮
+            CannotDeleteDialog(show = true, onDismiss = { delTarget = null })
         } else {
             ConfirmDialog(
                 show = true,
@@ -447,14 +442,16 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         val selLocal = selRows.flatMap { it.second }.filter { it.getOrNull(3) == "local" }
         val selLive = selRows.map { it.second }.flatten().size - selLocal.size
         if (selLocal.isEmpty()) {
-            Toast.makeText(
-                pageCtx,
-                "小米实时读到的删不掉（小米互联弹窗里的也一样），点取消退出就行",
-                Toast.LENGTH_SHORT
-            ).show()
-            batchDel = false
-            selMode = false
-            selConvos = emptySet()
+            // 同上：选中的一条都删不掉，别走删除确认
+            CannotDeleteDialog(
+                show = true,
+                onDismiss = {
+                    batchDel = false
+                    // 退出多选：留着多选状态没意义，什么都删不了
+                    selMode = false
+                    selConvos = emptySet()
+                }
+            )
         } else {
             ConfirmDialog(
                 show = true,

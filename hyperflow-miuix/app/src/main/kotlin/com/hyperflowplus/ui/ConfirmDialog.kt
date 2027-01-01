@@ -156,3 +156,26 @@ fun ConfirmDialog(
         }
     }
 }
+
+/**
+ * 「这条删不掉」的说明框（beta33，用户实测反馈）。
+ *
+ * 之前选中的消息全是小米实时读到的时，仍然走普通删除确认：标题写「删除」、
+ * 正文「确定要删除选中的 0 条吗？其中 1 条是小米实时读到的，删不掉。」，
+ * 下面还摆着「取消 / 删除」两个按钮 —— 本来就一条都删不了，等于让人确认一个
+ * 不存在的操作。按要求改成：直接说明删不掉、只留一个「知道了」。
+ */
+@Composable
+fun CannotDeleteDialog(
+    show: Boolean,
+    onDismiss: () -> Unit
+) {
+    ConfirmDialog(
+        show = show,
+        title = "无法删除",
+        content = "当前选中的消息是小米实时读到的，删不了。\n\n" +
+            "小米互联弹窗里的这类消息也一样，只能在系统短信里处理。",
+        singleConfirmText = "知道了",
+        onDismiss = onDismiss
+    )
+}
