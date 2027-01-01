@@ -15,6 +15,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -63,6 +69,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private val OK_GREEN = Color(0xFF34C759)
 private val WARN_ORANGE = Color(0xFFFF9F0A)
 private val ERR_RED = Color(0xFFFF453A)
+
+/** 圆环的轨道色（浅色/深色都靠透明度自适应） */
+private val trackColor: Color
+    @Composable get() = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.08f)
 
 /** 一项功能：它需要谁、正常时怎样、缺了会怎样 */
 private data class Feature(
@@ -281,23 +291,59 @@ fun EnvCheckScreen(
             },
             lspdAlive,
         ),
-        Triple(
-            appLabels["com.milink.service"] ?: "互联服务",
-            when {
-                !milinkInstalled -> "未安装"
-                !scoped("com.milink.service") || !scopeWorks -> "已安装 · 作用域没勾"
-                else -> "已安装 · 已授权"
-            },
-            milinkInstalled && scoped("com.milink.service") && scopeWorks,
-        ),
-        Triple(
-            "系统框架",
-            if (scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks) "已授权"
-            else "作用域没勾",
-            scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks,
-        ),
     )
-    val baseIssues = baseRows.count { it.third == false }
+
+    /* 授权范围：把要勾的作用域单独列一栏。
+     *
+     * 原来「互联服务」「系统框架」混在基础环境里，跟 Root、守护进程这种"运行前提"
+     * 摆在一起，勾没勾看着像设置项 —— 用户说"分配配置不合理"就是指这个。
+     * 现在运行环境（Root/模块/守护）和授权范围（各作用域）分开，各有各的判定。 */
+    val scopeRows = buildList {
+        add(ScopeRow("系统框架", "android", true, scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks))
+        if (milinkInstalled || scoped("com.milink.service")) {
+            add(
+                ScopeRow(
+                    appLabels["com.milink.service"] ?: "互联服务",
+                    "com.milink.service",
+                    milinkInstalled,
+                    scoped("com.milink.service") && scopeWorks
+                )
+            )
+        }
+        if (incallInstalled || scoped("com.android.incallui")) {
+            add(
+                ScopeRow(
+                    appLabels["com.android.incallui"] ?: "电话界面",
+                    "com.android.incallui",
+                    incallInstalled,
+                    scoped("com.android.incallui") && scopeWorks
+                )
+            )
+        }
+        if (mirrorInstalled || scoped("com.xiaomi.mirror")) {
+            add(
+                ScopeRow(
+                    appLabels["com.xiaomi.mirror"] ?: "分身服务",
+                    "com.xiaomi.mirror",
+                    mirrorInstalled,
+                    scoped("com.xiaomi.mirror") && scopeWorks
+                )
+            )
+        }
+        if (trustInstalled || scoped("com.xiaomi.trustservice")) {
+            add(
+                ScopeRow(
+                    appLabels["com.xiaomi.trustservice"] ?: "信任服务",
+                    "com.xiaomi.trustservice",
+                    trustInstalled,
+                    scoped("com.xiaomi.trustservice") && scopeWorks
+                )
+            )
+        }
+    }
+    val runIssues = baseRows.count { it.third == false }
+    val scopeIssues = scopeRows.count { !it.scoped }
+    val baseIssues = runIssues + scopeIssues
 
     KsuPage(
         title = "环境检测",
@@ -349,7 +395,7 @@ fun EnvCheckScreen(
         },
     ) {
         item(key = "hero") {
-            SummaryCard(
+            EnvHero(
                 ready = readyCount,
                 total = totalCount,
                 baseIssues = baseIssues,
@@ -360,7 +406,8 @@ fun EnvCheckScreen(
         // 基础环境有缺：红色只出现在这张外层提醒上，卡里那些行不再整片染红
         if (baseIssues > 0) {
             item(key = "envAlert") {
-                val badNames = baseRows.filter { it.third == false }.joinToString("、") { it.first }
+                val badNames = (baseRows.filter { it.third == false }.map { it.first } +
+                        scopeRows.filter { !it.scoped }.map { it.label }).joinToString("、")
                 NoticeCard(
                     title = "基础环境有 $baseIssues 项没就绪",
                     // 缺什么就直说下一步该干嘛，不写空泛的"这些是前提"
@@ -376,40 +423,57 @@ fun EnvCheckScreen(
             }
         }
 
-        item(key = "baseTitle") { SmallTitle("基础环境") }
-        item(key = "baseList") {
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-            ) {
-                Column {
-                    baseRows.forEach { row ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                row.first,
-                                style = MiuixTheme.textStyles.body1,
-                                color = MiuixTheme.colorScheme.onBackground
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                row.second,
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+        item(key = "runTitle") { SmallTitle("运行环境") }
+        item(key = "runList") {
+            SectionCard {
+                baseRows.forEachIndexed { i, row ->
+                    if (i > 0) RowDivider()
+                    EnvStatusRow(
+                        icon = when (i) {
+                            0 -> Icons.Filled.Lock
+                            1 -> Icons.Filled.Settings
+                            else -> Icons.Filled.Memory
+                        },
+                        title = row.first,
+                        detail = row.second,
+                        kind = when (row.third) {
+                            true -> RowKind.OK
+                            false -> RowKind.BAD
+                            null -> RowKind.WAIT
+                        },
+                    )
                 }
             }
         }
-
+        item(key = "scopeTitle") { SmallTitle("授权范围") }
+        item(key = "scopeList") {
+            SectionCard {
+                scopeRows.forEachIndexed { i, r ->
+                    if (i > 0) RowDivider()
+                    ScopeRowView(
+                        row = r,
+                        onCopy = {
+                            runCatching {
+                                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("scope", r.pkg))
+                                android.widget.Toast.makeText(
+                                    ctx, "已复制 ${r.pkg}", android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        item(key = "scopeHint") {
+            Text(
+                "点一行就能复制包名，去 LSPosed 里勾上。「系统框架」是所有流转的入口，这个不勾，功能全都不动。",
+                style = MiuixTheme.textStyles.footnote1,
+                lineHeight = 18.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            )
+        }
 
         if (featureStates.isEmpty()) {
             item(key = "featEmpty") {
@@ -421,7 +485,7 @@ fun EnvCheckScreen(
                 )
             }
         } else {
-            item(key = "featTitle") { SmallTitle("按功能看") }
+            item(key = "featTitle") { SmallTitle("功能") }
             item(key = "featList") {
                 Card(
                     Modifier
@@ -477,6 +541,263 @@ fun EnvCheckScreen(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
             )
+        }
+    }
+}
+
+/** 一行运行环境的状态归类 */
+private enum class RowKind { OK, BAD, WAIT }
+
+/** 授权范围的一行：要勾哪个包、装没装、勾没勾 */
+private data class ScopeRow(
+    val label: String,
+    val pkg: String,
+    val installed: Boolean,
+    val scoped: Boolean,
+)
+
+/**
+ * 统一的圆润分组卡：20dp 圆角、内边距交给每一行自己算。
+ * 这一页之前用的是默认卡 + 12dp 方条进度，跟 App 里其他页的圆角不是一个语言，
+ * 用户说"和外边完全不太一样、很难看"就是指这个。
+ */
+@Composable
+private fun SectionCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+        cornerRadius = 20.dp,
+        insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun RowDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 54.dp, end = 16.dp)
+            .height(0.5.dp)
+            .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.07f))
+    )
+}
+
+/** 状态胶囊：绿=正常、橙=要用没勾、红=坏了、灰=还没读到 */
+@Composable
+private fun StatePill(text: String, color: Color) {
+    Text(
+        text,
+        style = MiuixTheme.textStyles.footnote1,
+        color = color,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 9.dp, vertical = 3.dp)
+    )
+}
+
+/** 运行环境的一行：圆角小底 + 图标 + 名称/详情 + 右侧状态胶囊 */
+@Composable
+private fun EnvStatusRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    detail: String,
+    kind: RowKind,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.06f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(17.dp),
+                tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.68f)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onBackground
+            )
+            if (detail.isNotBlank()) {
+                Text(
+                    detail,
+                    style = MiuixTheme.textStyles.footnote1,
+                    lineHeight = 17.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        when (kind) {
+            RowKind.OK -> StatePill("正常", OK_GREEN)
+            RowKind.BAD -> StatePill("未就绪", ERR_RED)
+            RowKind.WAIT -> StatePill("读取中", MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        }
+    }
+}
+
+/** 授权范围的一行：点一下复制包名，右侧是勾选状态 */
+@Composable
+private fun ScopeRowView(row: ScopeRow, onCopy: () -> Unit) {
+    val (label, color) = when {
+        !row.installed -> "未安装" to MiuixTheme.colorScheme.onSurfaceVariantSummary
+        row.scoped -> "已勾选" to OK_GREEN
+        else -> "未勾选" to WARN_ORANGE
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onCopy)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(color.copy(alpha = 0.10f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                androidx.compose.material.icons.Icons.Filled.Lock,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = color
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                row.label,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onBackground
+            )
+            Text(
+                row.pkg,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        StatePill(label, color)
+    }
+}
+
+/**
+ * 顶部总览：一个圆环 + 一句话结论。
+ *
+ * 换成圆环是为了跟 App 里其他卡片一个观感 —— 之前是一根 4dp 的方头进度条，
+ * 在这个满是圆角的界面里很扎眼。没有开功能时环里不写 0/0 这种假数字。
+ */
+@Composable
+private fun EnvHero(
+    ready: Int,
+    total: Int,
+    baseIssues: Int,
+    modifier: Modifier = Modifier,
+) {
+    val noFeature = total == 0
+    val ratio = if (total == 0) 0f else ready.toFloat() / total
+    val ring = when {
+        baseIssues > 0 -> ERR_RED
+        noFeature -> MiuixTheme.colorScheme.primary
+        ready == total -> OK_GREEN
+        else -> WARN_ORANGE
+    }
+    val head = when {
+        baseIssues > 0 -> "有 $baseIssues 项没就绪"
+        noFeature -> "环境都正常了"
+        ready == total -> "开着的功能都能用"
+        ready == 0 -> "开着的功能都用不了"
+        else -> "还有 ${total - ready} 项缺条件"
+    }
+    val sub = when {
+        baseIssues > 0 -> "下面标红的先弄，弄完功能才有意义。"
+        noFeature -> "功能要你自己去「功能」页打开，开了才会出现在下面。"
+        ready == total -> "不用再动了，去另一台设备上试就行。"
+        else -> "缺的那几项在下面写了要勾哪个包。"
+    }
+    Card(
+        modifier.fillMaxWidth(),
+        cornerRadius = 24.dp,
+        insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)
+    ) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Canvas(Modifier.size(76.dp)) {
+                    val sw = 8.dp.toPx()
+                    // 轨道
+                    drawArc(
+                        color = trackColor,
+                        startAngle = -90f, sweepAngle = 360f, useCenter = false,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = sw,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                    )
+                    if (ratio > 0f) {
+                        drawArc(
+                            color = ring,
+                            startAngle = -90f, sweepAngle = 360f * ratio, useCenter = false,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = sw,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (noFeature) "—" else "$ready",
+                        style = MiuixTheme.textStyles.title1,
+                        color = MiuixTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        if (noFeature) "没开功能" else "共 $total 项",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                }
+            }
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    head,
+                    style = MiuixTheme.textStyles.title3,
+                    lineHeight = 24.sp,
+                    color = MiuixTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    sub,
+                    style = MiuixTheme.textStyles.body2,
+                    lineHeight = 19.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            }
         }
     }
 }
@@ -609,33 +930,24 @@ private fun FeatureRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Spacer(Modifier.width(10.dp))
             Text(
                 feature.name,
                 style = MiuixTheme.textStyles.body1,
                 color = MiuixTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f)
             )
-            Text(
+            Spacer(Modifier.width(10.dp))
+            StatePill(
                 when {
                     serviceOff -> "服务已停用"
                     notInstalled -> "依赖未安装"
                     ok -> "已生效"
-                    else -> "缺${feature.needLabel}作用域"
+                    else -> "缺作用域"
                 },
-                style = MiuixTheme.textStyles.body2,
-                color = dotColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                dotColor
             )
         }
         // 正常的不占第二行；只有出问题才解释原因和后果
