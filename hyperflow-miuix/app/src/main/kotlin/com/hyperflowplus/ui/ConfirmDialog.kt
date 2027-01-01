@@ -79,24 +79,20 @@ fun ConfirmDialog(
             if (onCheckedConfirm != null) onCheckedConfirm(checked) else onConfirm()
         }
     }
-    // 1.2.0：按系统弹窗观感 —— 按钮不再是实心色块，改成「淡色半透明底 + 同色文字」，
-    // 底色带 alpha 后能透出弹窗自身玻璃材质，危险操作（删除类）为淡红底红字。
+    // 1.2.0：对齐小米系统弹窗的真实规则 ——
+    //   普通确认（开启/继续等功能操作）= 实心 primary，系统也是如此；
+    //   危险确认（删除类）= 淡红底 + 红字，对应系统「全设备删除」那种；
+    //   取消 = 浅灰实底。
+    // 之前把普通确认也做成淡色半透明底，反而比系统更"虚"，已纠正。
     val confirmColors = if (confirmDanger) {
         ButtonDefaults.buttonColors(
             color = MiuixTheme.colorScheme.error.copy(alpha = 0.15f),
             contentColor = MiuixTheme.colorScheme.error
         )
     } else {
-        ButtonDefaults.buttonColors(
-            color = MiuixTheme.colorScheme.primary.copy(alpha = 0.15f),
-            contentColor = MiuixTheme.colorScheme.primary
-        )
+        ButtonDefaults.buttonColorsPrimary()
     }
-    // 取消：淡中性底 + 主文字色（原来是 secondaryVariant 不透明灰块）
-    val cancelColors = ButtonDefaults.buttonColors(
-        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-        contentColor = MiuixTheme.colorScheme.onSurface
-    )
+    val cancelColors = ButtonDefaults.buttonColors()
     HyperDialog(
         title = title,
         summary = content,
