@@ -33,3 +33,22 @@ curl -X PUT "https://api.cloudflare.com/client/v4/accounts/<ACC>/workers/scripts
 
 `metadata.json` 里 `compatibility_date` 必须是 Cloudflare 已支持的日期（填未来日期会报 10021）。
 注意：`service` 绑定要在部署 metadata 里声明（`{"type":"service","name":"AUTH","service":"demu-auth"}`）。
+
+## 产品注册表（新产品自动合入）
+
+不再把产品名写死在代码里。D1 里有一张 `products` 表：
+
+```sql
+CREATE TABLE products (key TEXT PRIMARY KEY, label TEXT NOT NULL, note TEXT, sort INTEGER DEFAULT 0, created_at INTEGER);
+```
+
+- **新产品接入**：只要 `POST /api/collect` 里带新的 `product` 值，第一次上报就会 `INSERT OR IGNORE` 自动登记，后台产品页立刻多一个 tab，无需改代码或重新部署。
+- **显示名称**：`products.label` 优先，未登记时回退代码里的 `PRODUCT_NAME`，再回退原始 key。默认新登记的产品先用 key 本身当名字。
+- **改名接口**：`POST /api/admin/product/save`，body `{ key, label, note? }`，仅超管可用；后台概览页右上角「＋ 产品」就是它的入口。
+- **前端标签**：`/api/admin/products` 与 `/api/admin/overview` 的 `label` 均取自此表。
+
+现有已登记产品：HyperFlow、录屏项目、DemuSteps、DemuConnect、Demu轻册、Demu提权、历史酷安模块。
+
+### 历史酷安模块（hookmod）
+
+`hook` 那 5376 条事件来自一个注入 `com.coolapk.market` 的 Xposed 模块（原始记录里带 `process=com.coolapk.market`、模块版本 1.8），既不是 HyperFlow 也不是 Demu提权，且全部没有 uid/昵称，因此单列成 `hookmod`，避免污染提权统计。

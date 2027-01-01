@@ -18,9 +18,20 @@ const PRODUCT_NAME = {
   demuconnect: 'DemuConnect',
   slim: 'Demu轻册',
   elevate: 'Demu提权',
+  hookmod: '历史酷安模块',
 };
 
 const SESSION_DAYS = 7;
+
+// 产品标签：内置名为兜底，D1 里 products 表为准（新产品第一次上报会自动登记）
+async function prodLabels(env) {
+  const m = { ...PRODUCT_NAME };
+  try {
+    const r = await env.DB.prepare('SELECT key, label FROM products').all();
+    for (const x of r.results || []) if (x.key && x.label) m[x.key] = x.label;
+  } catch {}
+  return m;
+}
 
 export default {
   async scheduled(event, env) {
@@ -56,6 +67,8 @@ export default {
     if (path === '/api/admin/fans/refresh' && req.method === 'POST')
       return withUser(req, env, (u) => refreshFans(env, u));
     if (path === '/api/admin/portal') return withUser(req, env, (u) => portal(req, env, url, u));
+    if (path === '/api/admin/product/save' && req.method === 'POST')
+      return withUser(req, env, (u) => productSave(req, env, u));
 
     if (path === '/admin' || path === '/') return html();
     return json({ ok: false, error: 'not found' }, 404);
@@ -90,6 +103,12 @@ async function collect(req, env) {
   const deviceId = String(body.androidId || body.deviceId || body.device || body.fingerprint || '').trim();
   if (!product || product === 'unknown') return json({ ok: false, error: 'missing product' }, 400);
   if (!deviceId) return json({ ok: false, error: 'missing device id' }, 400);
+
+  // 新产品第一次上报就自动登记，后台不再需要改代码才能显示
+  await env.DB.prepare('INSERT OR IGNORE INTO products(key, label, created_at) VALUES(?,?,?)')
+    .bind(product, product, Date.now())
+    .run()
+    .catch(() => {});
 
   const event = String(body.event || 'ping').slice(0, 40);
   const ts = Number(body.ts) > 0 ? Number(body.ts) : Date.now();
@@ -529,14 +548,36 @@ async function products(env, u) {
   const dm = {};
   for (const x of d.results || []) dm[x.product] = x.devices;
   const allow = scopeProducts(u);
+  const labels = await prodLabels(env);
   const rows = (r.results || [])
     .filter((x) => !allow || allow.includes(x.product))
     .map((x) => ({
       ...x,
       devices: Math.max(Number(x.evdev) || 0, dm[x.product] || 0),
-      label: PRODUCT_NAME[x.product] || x.product,
+      label: labels[x.product] || x.product,
     }));
   return json({ ok: true, products: rows });
+}
+
+async function productSave(req, env, u) {
+  if (!isSuper(u)) return json({ ok: false, error: '只有超级管理员可以管理产品' }, 403);
+  let b;
+  try {
+    b = await req.json();
+  } catch {
+    return json({ ok: false, error: 'invalid json' }, 400);
+  }
+  const key = String((b && b.key) || '').trim().toLowerCase();
+  const label = String((b && b.label) || '').trim();
+  if (!key || !label) return json({ ok: false, error: '缺少产品标识或显示名称' }, 400);
+  if (key.length > 40 || label.length > 40) return json({ ok: false, error: '标识或名称过长' }, 400);
+  await env.DB.prepare(
+    `INSERT INTO products(key, label, note, created_at) VALUES(?,?,?,?)
+     ON CONFLICT(key) DO UPDATE SET label = excluded.label, note = COALESCE(NULLIF(excluded.note,''), products.note)`
+  )
+    .bind(key, label, String((b && b.note) || ''), Date.now())
+    .run();
+  return json({ ok: true });
 }
 
 async function overview(env, url, u) {
@@ -616,9 +657,10 @@ async function overview(env, url, u) {
      FROM events GROUP BY product ORDER BY events DESC`
   ).all();
   const allowAll = scopeProducts(u);
+  const lb2 = await prodLabels(env);
   const compare = (byProduct.results || [])
     .filter((x) => !allowAll || allowAll.includes(x.product))
-    .map((x) => ({ ...x, label: PRODUCT_NAME[x.product] || x.product }));
+    .map((x) => ({ ...x, label: lb2[x.product] || x.product }));
 
   return json({
     ok: true,
@@ -929,6 +971,7 @@ async function renderOverview(){
   const bar=\`<div class="tabs" style="margin-top:0">
     <div class="tab \${PRODUCT?'':'on'}" onclick="PRODUCT='';renderOverview()">总平台</div>
     \${(ps.products||[]).map(p=>\`<div class="tab \${PRODUCT===p.product?'on':''}" onclick="PRODUCT='\${p.product}';renderOverview()">\${esc(p.label)} · \${p.events}</div>\`).join('')}
+    \${ME&&ME.is_admin?'<div class="tab" onclick="editProduct()" style="margin-left:auto">＋ 产品</div>':''}
   </div>\`;
   const q='?range='+encodeURIComponent(RANGE||'all')+(PRODUCT?('&product='+encodeURIComponent(PRODUCT)):'');
   const d=await api('/api/admin/overview'+q);
@@ -996,7 +1039,19 @@ async function renderUsersWith(){
     + '</table>'+(d.users&&d.users.length?'':'<div class="sub">没有匹配的用户</div>');
 }
 
-function plabel(p){return ({hyperflow:'HyperFlow',hyperisland:'录屏项目',demusteps:'DemuSteps',demuconnect:'DemuConnect',slim:'Demu轻册',elevate:'Demu提权'})[p]||p}
+function plabel(p){return ({hyperflow:'HyperFlow',hyperisland:'录屏项目',demusteps:'DemuSteps',demuconnect:'DemuConnect',slim:'Demu轻册',elevate:'Demu提权',hookmod:'历史酷安模块'})[p]||p}
+
+async function editProduct(){
+  const k=prompt('产品标识（英文小写，和上报里的 product 字段一致）\n例：hyperflow、demusteps','');
+  if(!k) return;
+  const l=prompt('显示名称\n例：HyperFlow','');
+  if(!l) return;
+  const r=await fetch('/api/admin/product/save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:k,label:l})});
+  const d=await r.json().catch(()=>({}));
+  if(!d.ok) return alert(d.error||'保存失败');
+  alert('已保存');
+  renderOverview();
+}
 
 async function openUser(key){USERKEY=key;UF={product:'',event:'',version:'',model:'',range:'',q:''};VIEW='users';await renderUser()}
 async function backUsers(){USERKEY='';await render()}
