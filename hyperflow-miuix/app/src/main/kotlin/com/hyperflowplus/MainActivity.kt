@@ -518,7 +518,7 @@ fun HyperFlowApp() {
                                     // 读滚动 tick 建立依赖：滚动变化 → 本 block 重算 → 节点重绘 → backdrop 重录
                                     MainHolder.scrollTick
                                 }
-                                .then(if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "miuixglass") Modifier.layerBackdrop(glassBackdrop) else Modifier)
+                                .layerBackdrop(glassBackdrop)   // 始终挂载：设置页玻璃下拉弹层也要采样页面内容
                         ) {
                             if (conversation != null) {
                                 // 会话详情在内容区渲染（底栏保留）；padding 由 Scaffold 提供
@@ -528,7 +528,7 @@ fun HyperFlowApp() {
                                     0 -> HomeScreen(state, contentMod, onOpenGuide = { guideType = it })
                                     1 -> FlowScreen(state, contentMod)
                                     2 -> MessagesScreen(state, contentMod)
-                                    3 -> SettingsScreen(state, contentMod)
+                                    3 -> SettingsScreen(state, contentMod, backdrop = glassBackdrop)
                                 }
                             }
                         }

@@ -24,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircleOutline
@@ -694,18 +697,27 @@ echo ==END""") }.getOrNull()
 
         // v0.5.13：按用户要求精简 —— 只留 机型 / 系统（OS 版本）/ Android / 内核 / 应用版本，
         // 纯文字左对齐（无图标）；OS 版本与 Android 版本拆成独立两行
+        // 1.2.0：对齐 KernelSU 最新版 InfoCard —— 24dp 图标 + 标题(headline1) + 灰字内容(body2)，
+        // 无分割线、行距 24dp，拆两张卡（设备类 / 版本类），观感更厚更"信息块"
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
-                DevInfoRow("机型",
+            Column(Modifier.padding(16.dp)) {
+                DevInfoRow(Icons.Filled.Smartphone, "机型",
                     if (modelCode.isNotEmpty()) "$modelName（$modelCode）" else modelName)
-                DevInfoRow("系统",
+                DevInfoRow(Icons.Filled.Tag, "系统",
                     if (miuiV.isNotEmpty()) miuiV else "未知",
                     expandable = true,
                     onTap = { onSysTap() })
-                DevInfoRow("Android",
-                    "Android $andV (API ${android.os.Build.VERSION.SDK_INT})")
-                DevInfoRow("内核", kernV.ifEmpty { "未知" }, expandable = true)
-                DevInfoRow("应用版本", "HyperFlow v${BuildConfig.VERSION_NAME}", bottomPadding = 0.dp)
+                DevInfoRow(Icons.Filled.PhoneAndroid, "Android",
+                    "Android $andV (API ${android.os.Build.VERSION.SDK_INT})",
+                    bottomPadding = 0.dp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                DevInfoRow(Icons.Filled.Memory, "内核", kernV.ifEmpty { "未知" }, expandable = true)
+                DevInfoRow(Icons.Filled.Info, "应用版本", "HyperFlow v${BuildConfig.VERSION_NAME}",
+                    bottomPadding = 0.dp)
             }
         }
 
@@ -796,11 +808,12 @@ private fun EnvItemRow3(
     }
 }
 
-/** 设备信息行（v0.5.15：KernelSU 管理器 InfoCard 同款 —— 图标 24dp + 标题加粗 + 内容灰字，
- *  行间距默认 24dp（最后一行 0），无分割线。v0.6.16.3：expandable=true 时内容单行省略，
- *  点击行切换为完整换行（系统/内核长文本用） */
+/** 设备信息行（1.2.0：对齐 KernelSU 最新版 InfoCard 的 InfoText —— 24dp 图标 + 标题 + 灰字内容，
+ *  无分割线，行间距由 bottomPadding 控制（默认 24dp）。expandable=true 时内容单行省略，
+ *  点击行切换完整换行（系统/内核长文本用）；onTap 保留"系统"行连点抓日志的调试机关 */
 @Composable
 private fun DevInfoRow(
+    icon: ImageVector,
     title: String,
     content: String,
     bottomPadding: androidx.compose.ui.unit.Dp = 24.dp,
@@ -808,48 +821,42 @@ private fun DevInfoRow(
     expandable: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(bottom = bottomPadding)
             .then(
                 if (onTap != null || expandable) Modifier.clickable(
-                    // 机关/展开行点击：无涟漪无高亮（如"系统"行连点 5 下抓日志的调试机关），
-                    // 避免视觉上暴露可点击性
+                    // 机关/展开行点击：无涟漪无高亮，避免视觉上暴露可点击性
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
                     if (expandable) expanded = !expanded
                     onTap?.invoke()
                 } else Modifier
-            )
+            ),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            modifier = Modifier.padding(end = 12.dp).size(24.dp),
+            tint = MiuixTheme.colorScheme.onSurface
+        )
+        Column(Modifier.weight(1f)) {
             Text(
                 title,
-                fontSize = 16.sp,
+                fontSize = MiuixTheme.textStyles.headline1.fontSize,
                 fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.9f),
-                modifier = Modifier.width(88.dp)
+                color = MiuixTheme.colorScheme.onSurface
             )
             Text(
                 content,
-                fontSize = 14.sp,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = if (expanded) Int.MAX_VALUE else 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        // 行间浅分割线（最后一行不画）：让整块看起来更"厚"，也把行与行分开
-        if (bottomPadding != 0.dp) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.06f))
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
     }

@@ -47,7 +47,8 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -57,7 +58,7 @@ import com.hyperflowplus.ui.fixLspScript
 
 /** 设置页：主题（悬浮导航栏/液态玻璃）→ 调试（调试模式/分享日志）→ 关于（作者/源码/许可/获取更新） */
 @Composable
-fun SettingsScreen(state: HFState, modifier: Modifier = Modifier) {
+fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Backdrop? = null) {
     val ctx = LocalContext.current
 
     // V0.6.15：日志列表二级页由 MainActivity 托管（保留底部导航，TopAppBar 隐藏），
@@ -95,17 +96,13 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier) {
                 val themeOptions = listOf("跟随系统", "浅色", "深色")
                 val themeValues = listOf("system", "light", "dark")
                 val themeIndex = themeValues.indexOf(state.themeMode).coerceAtLeast(0)
-                OverlaySpinnerPreference(
+                // 1.2.0：改用官方 miuix-glass 的玻璃下拉（KSU 同款），弹层是玻璃材质
+                GlassDropdownPreference(
                     title = "界面外观",
                     summary = "可单独设置App的界面外观",
-                    items = themeOptions.mapIndexed { i, label ->
-                        DropdownItem(
-                            text = label,
-                            selected = i == themeIndex,
-                            onClick = { state.setString("theme_mode", themeValues[i]) }
-                        )
-                    },
+                    items = themeOptions,
                     selectedIndex = themeIndex,
+                    backdrop = backdrop,
                     onSelectedIndexChange = { i ->
                         state.setString("theme_mode", themeValues[i])
                     }
@@ -115,17 +112,12 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier) {
                 val barOptions = listOf("默认", "悬浮", "液态玻璃（iOS）", "柔光玻璃")
                 val barValues = listOf("standard", "floating", "liquid", "miuixglass")
                 val barIndex = barValues.indexOf(state.bottomBarStyle).coerceAtLeast(0)
-                OverlaySpinnerPreference(
+                GlassDropdownPreference(
                     title = "底栏形态",
                     summary = "悬浮为胶囊样式；液态玻璃是 iOS 风格折射，柔光玻璃是 Miuix 官方模糊材质",
-                    items = barOptions.mapIndexed { i, label ->
-                        DropdownItem(
-                            text = label,
-                            selected = i == barIndex,
-                            onClick = { state.setBottomBarStyle(barValues[i]) }
-                        )
-                    },
+                    items = barOptions,
                     selectedIndex = barIndex,
+                    backdrop = backdrop,
                     onSelectedIndexChange = { i ->
                         state.setBottomBarStyle(barValues[i])
                     }
