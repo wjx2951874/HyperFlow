@@ -5,7 +5,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import androidx.compose.foundation.layout.heightIn
 import top.yukonga.miuix.kmp.material.GlassShadows
-import top.yukonga.miuix.kmp.glass.GlassShape
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.glass.glassPanel
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.positionInWindow
@@ -180,6 +180,62 @@ fun HfGlassMenu(
                 .glassPopupAnchorContent(anchor),
             tint = tint
         )
+    }
+}
+
+/**
+ * 长按整行弹出的操作菜单。
+ *
+ * 原先走 `GlassIconDropdownMenu` + 每行一个 popup 锚点，真机上长按直接闪退：
+ * 锚点绑定的是列表行的布局坐标，LazyColumn 复用/滚动时锚点会被反复创建销毁，
+ * 弹层仍持有旧锚点 → 崩。现在改用已验证稳定的官方 [OverlayDialog]（经 HyperDialog
+ * 封装，glassDialogSurface 玻璃表面）承载条目，不依赖任何锚点。
+ *
+ * 签名与调用方保持不变（entries 仍是 DropdownItem 列表）。
+ */
+@Composable
+fun HfGlassRowMenu(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    entries: List<DropdownItem>,
+    backdrop: Backdrop? = LocalGlassBackdrop.current,
+) {
+    if (!show) return
+    HyperDialog(
+        show = true,
+        title = null,
+        summary = null,
+        onDismiss = onDismissRequest,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp)
+        ) {
+            entries.forEach { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = entry.enabled) {
+                            onDismissRequest()
+                            entry.onClick?.invoke()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = entry.text,
+                        style = MiuixTheme.textStyles.body1,
+                        color = when {
+                            !entry.enabled -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            entry.selected -> MiuixTheme.colorScheme.primary
+                            else -> MiuixTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
