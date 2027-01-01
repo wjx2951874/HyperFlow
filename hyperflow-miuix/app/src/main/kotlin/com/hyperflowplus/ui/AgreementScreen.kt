@@ -21,6 +21,8 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import androidx.compose.foundation.layout.size
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -84,7 +86,7 @@ fun AgreementScreen(
                 navigationIcon = {
                     GlassIconButton(onClick = onBack) {
                         top.yukonga.miuix.kmp.basic.Icon(
-                            imageVector = top.yukonga.miuix.kmp.icon.MiuixIcons.Back,
+                            imageVector = MiuixIcons.Back,
                             contentDescription = "返回",
                             modifier = Modifier.size(24.dp)
                         )
