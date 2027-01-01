@@ -42,9 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1213,7 +1217,7 @@ private fun AfterArt(kind: FeatArt) {
                  * 所以上面那台手机要画出通知就在它屏幕上，下面那台是同一批收到的。 */
                 DeviceChip("手机 · 亮着屏", "通知照常弹在这台手机上", dim = false)
                 VLink(ok = true, note = "同时再转一份")
-                TargetHint("另一台手机 / 平板，也收到")
+                TargetHint("另一台手机 / 平板")
                 VoipCallCard()
                 Spacer(Modifier.height(7.dp))
                 AppNoticeCard(PKG_WECHAT, "微信", "李雷", "在吗？今晚的作业发我一份", null)
@@ -1245,7 +1249,7 @@ private fun AfterArt(kind: FeatArt) {
             }
             FeatArt.SMS -> {
                 /* badge 和正文原来都在说"来自平板"，重复；badge 留给"来源设备"，正文写时间 */
-                AppNoticeCard(PKG_MMS, "信息", "【中国移动】流量已用 80%", "刚刚", "来自平板")
+                AppNoticeCard(PKG_MMS, "信息", "【中国移动】流量已用 80%", "刚刚", "另一台设备")
                 VLink(ok = true, note = "存进这台手机的消息页")
                 TargetHint("这台手机 · 消息页")
                 SmsThread()
@@ -1284,11 +1288,28 @@ private fun DeviceChip(name: String, sub: String, dim: Boolean) {
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        /* 原来这里是个纯灰方块，看着像图标没加载出来。改成一个手机轮廓：
+         * 圆角外框 + 底部小圆点（Home 键），淡的那格画得更淡。 */
+        val phoneColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (dim) 0.25f else 0.55f)
         Box(
             Modifier
                 .size(22.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (dim) 0.10f else 0.18f))
+                .drawBehind {
+                    val w = size.width
+                    val h = size.height
+                    drawRoundRect(
+                        color = phoneColor,
+                        topLeft = Offset(w * 0.22f, h * 0.06f),
+                        size = Size(w * 0.56f, h * 0.88f),
+                        cornerRadius = CornerRadius(w * 0.14f),
+                        style = Stroke(width = 1.3.dp.toPx()),
+                    )
+                    drawCircle(
+                        color = phoneColor,
+                        radius = 0.8.dp.toPx(),
+                        center = Offset(w * 0.5f, h * 0.82f),
+                    )
+                }
         )
         Spacer(Modifier.width(8.dp))
         Column {
@@ -1397,10 +1418,55 @@ private fun VoipCallCard() {
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
-        Box(Modifier.size(22.dp).clip(CircleShape).background(MiuixTheme.colorScheme.error.copy(alpha = 0.85f)))
-        Spacer(Modifier.width(6.dp))
-        Box(Modifier.size(22.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary))
+        CallButton(hangUp = true)
+        Spacer(Modifier.width(7.dp))
+        CallButton(hangUp = false)
     }
+}
+
+/**
+ * 来电卡上的挂断 / 接听按钮：红绿圆 + 白色听筒。
+ * 之前只画了两个纯色圆，看着像两个色块，不像能按的键。
+ */
+@Composable
+private fun CallButton(hangUp: Boolean) {
+    Box(
+        Modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(
+                if (hangUp) MiuixTheme.colorScheme.error.copy(alpha = 0.9f)
+                else MiuixTheme.colorScheme.primary
+            )
+            .drawBehind {
+                rotate(if (hangUp) 135f else -45f) {
+                    val w = size.width
+                    val h = size.height
+                    val handle = w * 0.42f
+                    val thick = h * 0.12f
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(w / 2f - handle / 2f, h / 2f - thick / 2f),
+                        size = Size(handle, thick),
+                        cornerRadius = CornerRadius(thick / 2f),
+                    )
+                    val earW = thick * 0.9f
+                    val earH = thick * 1.7f
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(w / 2f - handle / 2f - earW * 0.35f, h / 2f - earH / 2f),
+                        size = Size(earW, earH),
+                        cornerRadius = CornerRadius(earW / 2f),
+                    )
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(w / 2f + handle / 2f - earW * 0.65f, h / 2f - earH / 2f),
+                        size = Size(earW, earH),
+                        cornerRadius = CornerRadius(earW / 2f),
+                    )
+                }
+            }
+    )
 }
 
 /** 一条系统通知（微信 / QQ / 短信都走这个），左上角是这台机器上真实的 App 图标 */
