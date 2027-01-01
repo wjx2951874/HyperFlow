@@ -161,9 +161,9 @@ fun SearchBar(
             onSearchStatusChange(searchStatus.copy(searchText = it.text))
         },
         singleLine = true,
-        textStyle = TextStyle(
-            fontWeight = FontWeight.Medium,
-            fontSize = 17.sp,
+        // 1.2.0：原来硬编码 17sp + Medium，与全 App 的 Miuix 字号体系不一致，看着突兀；
+        // 改为主题正文字号（跟随系统字体设置）
+        textStyle = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body1.copy(
             color = colorScheme.onSurface
         ),
         cursorBrush = SolidColor(colorScheme.primary),
@@ -189,6 +189,14 @@ fun SearchBar(
                     tint = colorScheme.onSurfaceContainerHigh,
                 )
                 Box(modifier = Modifier.weight(1f)) {
+                    if (textFieldValue.text.isEmpty()) {
+                        Text(
+                            text = searchStatus.label.ifEmpty { "搜索" },
+                            style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body1,
+                            color = colorScheme.onSurfaceContainerHigh.copy(alpha = 0.6f),
+                            maxLines = 1
+                        )
+                    }
                     innerTextField()
                 }
                 AnimatedVisibility(
