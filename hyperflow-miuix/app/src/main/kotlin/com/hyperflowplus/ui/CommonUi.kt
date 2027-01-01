@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import androidx.compose.foundation.layout.heightIn
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
@@ -37,6 +39,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -245,17 +249,20 @@ fun HfGlassRowMenu(
 }
 
 /**
- * 贴着小气泡 / 列表行冒出的小操作菜单（小米短信那种）。
+ * 贴着被长按那一行冒出的小操作菜单（小米短信那种）。
  *
- * 为什么不用 Popup、也不用 HyperDialog：
- *  - Popup 在长按场景实测崩（详情页），OverlayDialog 放在 LazyColumn 的 item 里拿不到宿主，
- *    表现就是"长按没反应"。这里改成**页面内自绘覆盖层**：一个 fillMaxSize 的 Box，
- *    用 offset 把卡片摆到触发位置，点击空白关闭，不涉及任何窗口宿主。
- *  - 尺寸固定成窄卡片（196dp / 行高 44dp），不是整屏大卡 —— 用户明确说"长按的话它是那种大的，
- *    不是我想要的那种"。
+ * beta22：**改成照抄 KernelSU**，不再自己算坐标、不再自己画玻璃。
+ * 之前两版都是自造：一版用 Popup + boundsInWindow 自定位（详情页闪退），
+ * 一版用页面内自绘 offset 覆盖层（长按还是不弹、玻璃也崩）。
+ * KSU 的正解在 ScriptRunMiuix.kt / GlassListMenu.kt 里：
+ *  1) 行自己 report `LayoutCoordinates.boundsInWindow()`（窗口坐标）；
+ *  2) 浮层交给官方 [GlassDropdownPopup]：它接收 `anchorBounds`，自己算边框、自己画玻璃、
+ *     自己处理点外关闭和退出动画 —— 我们不插手坐标；
+ *  3) 菜单行用官方 [GlassPopupItem]（44dp 行高 / 20dp 内边距 / 选中打勾，都是库的口径）；
+ *  4) 整个浮层通过 [HfGlassMenuLayer] 注册到 Scaffold 之外的整页宿主上，
+ *     避免被页面 backdrop 采样到自己（KSU 注释里的 "outside the page backdrop capture"）。
  *
- * @param anchor 触发元素在窗口中的矩形（气泡用 boundsInWindow，行用 boundsInWindow）
- * 调用处要把它放在页面根的 Box 里（LazyColumn 之后），才会盖在列表上。
+ * @param anchor 触发元素在窗口中的矩形（`boundsInWindow()`）
  */
 @Composable
 fun HfBubbleMenu(
@@ -264,76 +271,33 @@ fun HfBubbleMenu(
     onDismiss: () -> Unit,
     entries: List<DropdownItem>,
 ) {
-    if (!show || anchor == null || anchor == Rect.Zero) return
+    if (!show) return
+    val menu = rememberHfGlassMenuState()
+    // 打开/关闭跟随调用方的 show：状态机仍由页面持有，宿主只负责渲染。
+    LaunchedEffect(show) { menu.open() }
+    DisposableEffect(Unit) { onDispose { menu.dismiss() } }
 
-    val density = LocalDensity.current
-    val cfg = LocalConfiguration.current
-    val menuW = 196.dp
-    val rowH = 44.dp
-    val padV = 6.dp
-    val gapPx = with(density) { 8.dp.toPx() }
-    val edgePx = with(density) { 10.dp.toPx() }
-    val menuWpx = with(density) { menuW.toPx() }
-    val menuHpx = with(density) { (rowH * entries.size + padV * 2).toPx() }
-    val screenWpx = with(density) { cfg.screenWidthDp.dp.toPx() }
-    val screenHpx = with(density) { cfg.screenHeightDp.dp.toPx() }
-
-    var base by remember { mutableStateOf(Offset.Zero) }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { base = it.positionInWindow() }
-    ) {
-        // 点空白关闭，不加遮罩（系统短信长按也没有变暗整个页面）
-        Box(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } }
-        )
-        val xPx = anchor.left
-            .coerceIn(edgePx, (screenWpx - menuWpx - edgePx).coerceAtLeast(edgePx))
-        val yDown = anchor.bottom + gapPx
-        val yUp = anchor.top - menuHpx - gapPx
-        val yPx = if (yDown + menuHpx <= screenHpx - edgePx) yDown else yUp.coerceAtLeast(edgePx)
-
-        Column(
-            modifier = Modifier
-                .offset { IntOffset((xPx - base.x).toInt(), (yPx - base.y).toInt()) }
-                .width(menuW)
-                // beta22：不用 glassPanel —— 这条自绘玻璃在真机上闪退（环境检测页、两处长按一起崩）。
-                // 退回浅色浮层 + 细描边，观感对齐系统短信长按菜单，稳定优先。
-                .clip(RoundedCornerShape(20.dp))
-                .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.97f))
-                .border(
-                    width = 0.5.dp,
-                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                    shape = RoundedCornerShape(20.dp)
-                )
-                .padding(vertical = padV)
-        ) {
-            entries.forEach { entry ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(rowH)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = entry.enabled) {
+    HfGlassMenuLayer(menu) {
+        if (anchor != null && anchor != Rect.Zero) {
+            GlassDropdownPopup(
+                show = menu.isOpen,
+                onDismissRequest = {
+                    menu.dismiss()
+                    onDismiss()
+                },
+                anchorBounds = anchor,
+                backdrop = LocalGlassBackdrop.current,
+            ) {
+                entries.forEach { entry ->
+                    GlassPopupItem(
+                        text = entry.text,
+                        onClick = {
+                            menu.dismiss()
                             onDismiss()
                             entry.onClick?.invoke()
-                        }
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = entry.text,
-                        style = MiuixTheme.textStyles.body1,
-                        color = when {
-                            !entry.enabled -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            entry.selected -> MiuixTheme.colorScheme.primary
-                            else -> MiuixTheme.colorScheme.onSurface
                         },
-                        maxLines = 1
+                        enabled = entry.enabled,
+                        selected = entry.selected,
                     )
                 }
             }
