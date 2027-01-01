@@ -1,5 +1,9 @@
 package com.hyperflowplus.ui
 
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -75,11 +79,15 @@ fun AgreementScreen(
      * 一块浅灰/深灰压在纯色底上，无论浅色还是纯黑下都显得突兀，正文直接排在背景上更干净 */
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        /* 关键：顶栏（GlassTopAppBar）默认自己加状态栏 padding，Scaffold 若再按默认
+         * contentWindowInsets 给内容加一次 systemBars，顶部就会多出一整段空白。
+         * KSU 二级页就是这么写的：只保留水平方向，垂直交给顶栏。 */
+        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
         topBar = {
-            /* 顶栏不再写「用户协议」：正文第一行就是完整标题，再挂一个短标题等于同一句话说两遍，
-             * 而且 Miuix 顶栏是粗体大字，压在正文上很突兀。这里只留返回键。 */
+            /* 顶栏必须挂标题：未滚动时顶栏背景是全透明的（KSU 写法），
+             * 若标题留空，返回键旁边到正文之间就是一整条空白。挂「用户协议」占位后不再空。 */
             GlassTopAppBar(
-                title = "",
+                title = "用户协议",
                 backdrop = glassBackdrop,
                 progressiveBlur = true,
                 expandable = false,
