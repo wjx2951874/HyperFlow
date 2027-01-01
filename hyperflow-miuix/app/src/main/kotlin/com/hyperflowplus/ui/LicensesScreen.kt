@@ -1,13 +1,27 @@
 package com.hyperflowplus.ui
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -147,6 +162,20 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf<Lib?>(null) }
     var selectedPerson by remember { mutableStateOf<Contributor?>(null) }
+    // 名单远端拉，不烧进包；拉不到退缓存
+    var people by remember { mutableStateOf<List<Contributor>>(emptyList()) }
+    var peopleLoaded by remember { mutableStateOf(false) }
+    var refreshedAt by remember { mutableStateOf(0L) }
+    var retry by remember { mutableStateOf(0) }
+
+    LaunchedEffect(retry) {
+        val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            ContributorsApi.refresh(ctx)
+        }
+        people = got ?: emptyList()
+        refreshedAt = ContributorsApi.cacheTime(ctx)
+        peopleLoaded = true
+    }
 
     KsuPage(
         title = "许可与致谢",
@@ -184,7 +213,33 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
         // 下半部分：贡献名单（和许可同一页 —— 都是"这个 App 站谁肩膀上"，不拆两个入口）
         item(key = "cTitle") { SmallTitle("贡献名单") }
-        if (CONTRIBUTORS.isEmpty()) {
+        if (people.isNotEmpty()) {
+            item(key = "cList") {
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column {
+                        people.forEach { c ->
+                            ContributorRow(c) { selectedPerson = c }
+                        }
+                    }
+                }
+            }
+            item(key = "cFoot") {
+                Text(
+                    if (refreshedAt > 0)
+                        "名单从服务器实时读取 · 上次更新 " +
+                            java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US)
+                                .format(java.util.Date(refreshedAt))
+                    else "名单从服务器实时读取",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+            }
+        } else {
             item(key = "cEmpty") {
                 Card(
                     Modifier
@@ -193,34 +248,25 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
-                            "名单还在整理",
+                            if (!peopleLoaded) "正在读取名单…" else "暂时没拿到名单",
                             style = MiuixTheme.textStyles.title4,
                             color = MiuixTheme.colorScheme.onBackground
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "很多细节都是被用出来才改的：说不清哪里别扭、点着没反应、该转的地方不转。" +
-                                "有想说的直接来找我，被采纳的会记在这页。",
+                            if (!peopleLoaded) "从服务器读取中。"
+                            else "可能是网络不通。名单是远端配置的，拉到一次之后会存在本地，断网也能看。",
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
-                    }
-                }
-            }
-        } else {
-            item(key = "cList") {
-                Card(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Column {
-                        CONTRIBUTORS.forEach { c ->
-                            ArrowPreference(
-                                title = c.name,
-                                summary = c.handle,
-                                onClick = { selectedPerson = c }
-                            )
+                        if (peopleLoaded) {
+                            Spacer(Modifier.height(12.dp))
+                            Button(
+                                onClick = { peopleLoaded = false; retry++ },
+                                colors = ButtonDefaults.buttonColorsPrimary()
+                            ) {
+                                Text("重试")
+                            }
                         }
                     }
                 }
@@ -288,11 +334,42 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             summary = c.handle,
             onDismiss = { selectedPerson = null }
         ) {
-            Text(
-                c.contribution,
-                style = MiuixTheme.textStyles.body1,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-            )
+            if (c.contributions.isEmpty()) {
+                Text(
+                    "还没记下具体条目。",
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                )
+            } else {
+                // 一个人可能横跨好几个版本，逐条列：版本在上、做了什么在下
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    c.contributions.forEach { ct ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 7.dp)
+                        ) {
+                            if (ct.version.isNotBlank()) {
+                                Text(
+                                    ct.version,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                ct.text,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = {
@@ -306,6 +383,84 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             ) {
                 Text("打开主页")
             }
+        }
+    }
+}
+
+/**
+ * 名单里的一行：左边头像、中间昵称和最近一条贡献、右边箭头。
+ *
+ * 没用 `ArrowPreference` 是因为它摆不下头像；这一行要看的是"这个人是谁"，
+ * 光有名字跟一堆纯文字列表没区别。
+ */
+@Composable
+private fun ContributorRow(c: Contributor, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RemoteAvatar(url = c.avatar, fallback = c.name, size = 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                c.name,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                c.latestSummary,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = androidx.compose.material.icons.Icons.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+        )
+    }
+}
+
+/** 圆形头像：网络图没下来或没配头像时画名字首字，不留空洞 */
+@Composable
+private fun RemoteAvatar(url: String, fallback: String, size: Dp) {
+    var bmp by remember(url) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNotBlank()) {
+            bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ContributorsApi.loadAvatar(url)
+            }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.10f)),
+        contentAlignment = Alignment.Center
+    ) {
+        val b = bmp
+        if (b != null) {
+            Image(
+                bitmap = b.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.size(size),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Text(
+                fallback.take(1),
+                style = MiuixTheme.textStyles.title4,
+                color = MiuixTheme.colorScheme.onBackground
+            )
         }
     }
 }
