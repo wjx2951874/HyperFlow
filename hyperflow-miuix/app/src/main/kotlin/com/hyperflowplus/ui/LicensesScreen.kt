@@ -167,7 +167,6 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // 名单远端拉，不烧进包；拉不到退缓存
     var people by remember { mutableStateOf<List<Contributor>>(emptyList()) }
     var peopleLoaded by remember { mutableStateOf(false) }
-    var refreshedAt by remember { mutableStateOf(0L) }
     var retry by remember { mutableStateOf(0) }
 
     LaunchedEffect(retry) {
@@ -175,7 +174,6 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             ContributorsApi.refresh(ctx)
         }
         people = got ?: emptyList()
-        refreshedAt = ContributorsApi.cacheTime(ctx)
         peopleLoaded = true
     }
 
@@ -228,18 +226,6 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-            }
-            item(key = "cFoot") {
-                Text(
-                    if (refreshedAt > 0)
-                        "名单从服务器实时读取 · 上次更新 " +
-                            java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US)
-                                .format(java.util.Date(refreshedAt))
-                    else "名单从服务器实时读取",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-                )
             }
         } else {
             item(key = "cEmpty") {
