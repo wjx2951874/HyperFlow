@@ -263,13 +263,14 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                     summary = "酷安 @翰德姆",
                     onClick = { browse("https://www.coolapk.com/u/4112338") }
                 )
+                /* beta35：上一轮我把"开源仓"理解成这一页，把许可声明删了 —— 删错了。
+                 * 用户要删的是"查看源代码"（准备闭源，不再给源码入口）。
+                 * 第三方库的许可声明必须留着，这是 Apache-2.0 / GPL-3.0 分发的硬要求。 */
                 ArrowPreference(
-                    title = "查看源代码",
-                    summary = "在 GitHub 上查看源代码",
-                    onClick = { browse("https://github.com/wjx2951874/HyperFlow") }
+                    title = "开放源代码许可",
+                    summary = "本应用使用的第三方开源库及其许可证",
+                    onClick = { MainHolder.onOpenLicenses() }
                 )
-                /* beta33：原"开放源代码许可"入口撤掉（项目准备闭源），换成贡献名单。
-                 * 许可页面本身没删，代码还在 LicensesScreen.kt 里，需要时能挂回来。 */
                 ArrowPreference(
                     title = "贡献名单",
                     summary = "挑过毛病、提过建议的人",
