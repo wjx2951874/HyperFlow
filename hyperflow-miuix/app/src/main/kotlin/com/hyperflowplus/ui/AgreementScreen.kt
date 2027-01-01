@@ -109,7 +109,7 @@ fun AgreementScreen(
                 .verticalScroll(pageScroll)
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(4.dp))
 
             /* 文档头：完整标题 + 版本，对应"我同意的是哪一版" */
             Text(

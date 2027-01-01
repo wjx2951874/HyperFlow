@@ -1,5 +1,7 @@
 package com.hyperflowplus.ui
 
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -125,6 +127,8 @@ fun ConversationScreen(
     var menuIndex by remember { mutableStateOf<Int?>(null) }
     // 长按那一刻气泡在窗口里的矩形 —— 菜单贴着这条消息弹（原生短信那种），不是整块底部抽屉
     var anchorRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // 1.2.0-beta10：顶栏背景随滚动 0→1（KSU 二级页写法），未滚动时无色带
+    val topBarScrollBehavior = MiuixScrollBehavior()
     // 菜单里的「详情」
     var detailRow by remember { mutableStateOf<Array<String>?>(null) }
 
@@ -248,6 +252,7 @@ fun ConversationScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
                 .padding(horizontal = 16.dp),
             state = cList,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -465,6 +470,9 @@ fun ConversationTopBar(
         subtitle = "",
         backdrop = LocalGlassBackdrop.current,
         progressiveBlur = true,
+        expandable = false,
+        scrollBehavior = topBarScrollBehavior,
+        backgroundAlpha = { if (cList.canScrollBackward) 1f else 0f },
         navigationIcon = {
             // V0.6.15：统一 MIUI 返回箭头（MiuixBackButton）
             MiuixBackButton(onClick = onBack)

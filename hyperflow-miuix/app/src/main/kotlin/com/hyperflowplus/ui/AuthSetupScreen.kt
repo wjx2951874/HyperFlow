@@ -1,5 +1,10 @@
 package com.hyperflowplus.ui
 
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -105,6 +110,11 @@ fun AuthSetupScreen(state: HFState, onBack: () -> Unit, modifier: Modifier = Mod
     // 选类型 / 数字 / 混合输入 / 识别中 / 已保存态一律放行系统返回
     BackHandler(enabled = !saved && stage == "input" && type == "pattern") { }
 
+    /* 1.2.0-beta10：顶栏照 KSU 二级页 —— 玻璃顶栏 + backgroundAlpha 随滚动 0→1，
+     * 未滚动时无色带（不再是压在页面上的实心条），滚动后内容钻进顶栏才出模糊玻璃 */
+    val topBarScrollBehavior = MiuixScrollBehavior()
+    val pageBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -114,16 +124,21 @@ fun AuthSetupScreen(state: HFState, onBack: () -> Unit, modifier: Modifier = Mod
         modifier = Modifier
             .fillMaxSize()
     ) {
-        TopAppBar(
+        GlassTopAppBar(
             title = "锁屏密码预设置",
-            color = MiuixTheme.colorScheme.surface,
-            titleColor = MiuixTheme.colorScheme.onSurface,
+            backdrop = pageBackdrop,
+            progressiveBlur = true,
+            expandable = false,
+            scrollBehavior = topBarScrollBehavior,
+            backgroundAlpha = { if (scroll.canScrollBackward) 1f else 0f },
             navigationIcon = { MiuixBackButton(onClick = onBack) }
         )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(pageBackdrop)
+                .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
                 .verticalScroll(scroll)
                 .padding(horizontal = 12.dp)
         ) {

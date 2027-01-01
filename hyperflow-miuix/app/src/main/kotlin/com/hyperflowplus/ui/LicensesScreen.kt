@@ -1,5 +1,10 @@
 package com.hyperflowplus.ui
 
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -109,6 +114,11 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf<Lib?>(null) }
 
+    /* 1.2.0-beta10：KSU 二级页同款玻璃顶栏（未滚动无色带，滚动后出模糊） */
+    val topBarScrollBehavior = MiuixScrollBehavior()
+    val pageBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+    val pageScroll = rememberScrollState()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -116,17 +126,22 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         // V0.6.15.1：KSU 同款单行标题顶栏（无 largeTitle）——顶栏矮、箭头贴左上、
         // 标题紧随箭头同一行（字号即 Miuix 普通标题字号，与二级页一致）
-        TopAppBar(
+        GlassTopAppBar(
             title = "开放源代码许可",
-            color = MiuixTheme.colorScheme.surface,
-            titleColor = MiuixTheme.colorScheme.onSurface,
+            backdrop = pageBackdrop,
+            progressiveBlur = true,
+            expandable = false,
+            scrollBehavior = topBarScrollBehavior,
+            backgroundAlpha = { if (pageScroll.canScrollBackward) 1f else 0f },
             navigationIcon = { MiuixBackButton(onClick = onBack) }
         )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .layerBackdrop(pageBackdrop)
+                .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
+                .verticalScroll(pageScroll)
                 .padding(horizontal = 12.dp)
         ) {
             LIBS.forEach { lib ->

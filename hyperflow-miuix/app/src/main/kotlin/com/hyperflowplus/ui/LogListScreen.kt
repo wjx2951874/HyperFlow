@@ -1,5 +1,11 @@
 package com.hyperflowplus.ui
 
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.content.ContentValues
 import android.content.Intent
 import android.os.Environment
@@ -127,6 +133,11 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }.start()
     }
 
+    /* 1.2.0-beta10：KSU 二级页同款玻璃顶栏（未滚动无色带，滚动后出模糊） */
+    val topBarScrollBehavior = MiuixScrollBehavior()
+    val pageBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+    val logListState = rememberLazyListState()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -134,10 +145,13 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         // V0.6.15.1：顶部栏改用 Miuix TopAppBar（KSU 单行样式，与开源许可页完全一致：
         // 箭头贴左上 32dp、标题同行、右侧 actions 放数量+一键删除）
-        TopAppBar(
+        GlassTopAppBar(
             title = "日志列表",
-            color = MiuixTheme.colorScheme.surface,
-            titleColor = MiuixTheme.colorScheme.onSurface,
+            backdrop = pageBackdrop,
+            progressiveBlur = true,
+            expandable = false,
+            scrollBehavior = topBarScrollBehavior,
+            backgroundAlpha = { if (logListState.canScrollBackward) 1f else 0f },
             navigationIcon = { MiuixBackButton(onClick = onBack) },
             actions = {
                 // v0.5.15.5：一键删除全部（数量 > 0 时显示，删除前弹确认）
@@ -168,7 +182,13 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             return@Column
         }
 
-        LazyColumn(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                .layerBackdrop(pageBackdrop)
+                .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
+            state = logListState
+        ) {
             items(logs, key = { it.absolutePath }) { f ->
                 val sizeKb = if (f.length() > 0) (f.length() / 1024).toString() else "0"
                 Card(
