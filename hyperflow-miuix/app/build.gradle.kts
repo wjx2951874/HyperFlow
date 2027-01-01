@@ -6,7 +6,11 @@ plugins {
 
 android {
     namespace = "com.hyperflowplus"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.hyperflowplus"
@@ -78,13 +82,13 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
 
     // Miuix（HyperOS 风格）核心 / 设置项 / 图标
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc02")
+    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.5-rc02")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.5-rc02")
 
     // 1.1.0：导航栈（NavDisplay 页面转场）+ 超椭圆圆角（squircle）—— miuix 0.9.4 专属模块
-    implementation("top.yukonga.miuix.kmp:miuix-nav-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-squircle-android:0.9.4")
+    implementation("top.yukonga.miuix.kmp:miuix-nav-android:0.9.5-rc02")
+    implementation("top.yukonga.miuix.kmp:miuix-squircle-android:0.9.5-rc02")
     // 弹窗兜底返回分发器：根 Scaffold 的 MiuixPopupHost 提升到 entry 外时提供 owner，消除
     // "No NavigationEventDispatcher was provided via LocalNavigationEventDispatcherOwner" 闪退
     implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
@@ -97,7 +101,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
 
     // Miuix 模糊（柔光玻璃，minSdk 33）
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.4")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc02")
 
 
     // LSPosed libxposed API（compileOnly；官方 Maven 坐标，与 LSPosed 2.2.x 运行时混淆签名一致）
