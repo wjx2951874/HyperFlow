@@ -119,6 +119,10 @@ fun ConversationScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    // 1.2.0-beta3：长按气泡弹菜单（小米短信那种），不再直接进多选
+    var menuIndex by remember { mutableStateOf<Int?>(null) }
+    // 菜单里的「详情」
+    var detailRow by remember { mutableStateOf<Array<String>?>(null) }
 
     /** 时间戳解析（与消息页同规则）：兼容全部历史格式，解析失败返回 0 */
     fun timeToEpoch(raw: String): Long {
@@ -304,16 +308,99 @@ fun ConversationScreen(
                                             if (selected.isEmpty()) selectionMode = false
                                         }
                                     },
-                                    onLongClick = {
-                                        selectionMode = true
-                                        selected = selected + index
-                                    }
+                                    // 1.2.0-beta3：长按弹菜单（复制/转发/详情/删除/多选），
+                                    // 对齐小米短信在气泡上长按的操作方式
+                                    onLongClick = { menuIndex = index }
                                 )
                         )
                     }
+                    HfGlassRowMenu(
+                        show = menuIndex == index,
+                        onDismissRequest = { menuIndex = null },
+                        entries = listOf(
+                            DropdownItem(
+                                text = "复制",
+                                onClick = {
+                                    menuIndex = null
+                                    runCatching {
+                                        val cm = context.getSystemService(
+                                            android.content.ClipboardManager::class.java
+                                        )
+                                        cm.setPrimaryClip(
+                                            android.content.ClipData.newPlainText(
+                                                "HyperFlow消息",
+                                                row.getOrElse(2) { "" }
+                                            )
+                                        )
+                                        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            ),
+                            DropdownItem(
+                                text = "转发",
+                                onClick = {
+                                    menuIndex = null
+                                    runCatching {
+                                        val send = android.content.Intent(
+                                            android.content.Intent.ACTION_SEND
+                                        ).apply {
+                                            type = "text/plain"
+                                            putExtra(
+                                                android.content.Intent.EXTRA_TEXT,
+                                                row.getOrElse(2) { "" }
+                                            )
+                                        }
+                                        context.startActivity(
+                                            android.content.Intent.createChooser(send, "转发")
+                                        )
+                                    }
+                                }
+                            ),
+                            DropdownItem(
+                                text = "详情",
+                                onClick = {
+                                    menuIndex = null
+                                    detailRow = row
+                                }
+                            ),
+                            DropdownItem(
+                                text = "删除",
+                                onClick = {
+                                    menuIndex = null
+                                    selected = setOf(index)
+                                    showDeleteConfirm = true
+                                }
+                            ),
+                            DropdownItem(
+                                text = "多选",
+                                onClick = {
+                                    menuIndex = null
+                                    selectionMode = true
+                                    selected = setOf(index)
+                                }
+                            )
+                        )
+                    )
                 }
             }
         }
+    }
+    // 消息详情（长按菜单里选「详情」）
+    detailRow?.let { r ->
+        ConfirmDialog(
+            show = true,
+            title = "消息详情",
+            content = buildString {
+                append("时间：").append(fmtTime(r.getOrElse(0) { "" }))
+                val dev = r.getOrElse(1) { "" }
+                if (dev.isNotEmpty()) append("\n来自设备：").append(dev)
+                append("\n来源：")
+                append(if (r.getOrElse(3) { "" } == "local") "本地存档（可删除）" else "小米端实时（不可删除）")
+                append("\n\n正文：\n").append(r.getOrElse(2) { "" }.ifEmpty { "(无正文)" })
+            },
+            singleConfirmText = "知道了",
+            onDismiss = { detailRow = null }
+        )
     }
     // 删除确认（重要信息提前确认，系统短信删除逻辑；小米端实时消息不允许删除）
     if (showDeleteConfirm) {
