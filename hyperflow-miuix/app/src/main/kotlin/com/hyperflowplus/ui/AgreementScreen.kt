@@ -71,7 +71,7 @@ fun AgreementScreen(
      * backdrop 用 rememberLayerBackdrop(backgroundColor = 页面底色)，
      * 与 KSU 的 rememberBlurBackdrop 等价，不需要手动 scrollTick 重录。 */
     val topAppBarScrollBehavior = MiuixScrollBehavior()
-    val glassBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
+    val glassBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val pageScroll = rememberScrollState()
     val isScrolled = pageScroll.canScrollBackward
 
@@ -79,6 +79,8 @@ fun AgreementScreen(
      * 一块浅灰/深灰压在纯色底上，无论浅色还是纯黑下都显得突兀，正文直接排在背景上更干净 */
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        // 底色跟 KSU 二级页一致用 surface（深色下是 #1A1A1A，不是纯黑的 background）
+        containerColor = MiuixTheme.colorScheme.surface,
         /* 关键：顶栏（GlassTopAppBar）默认自己加状态栏 padding，Scaffold 若再按默认
          * contentWindowInsets 给内容加一次 systemBars，顶部就会多出一整段空白。
          * KSU 二级页就是这么写的：只保留水平方向，垂直交给顶栏。 */
@@ -111,7 +113,7 @@ fun AgreementScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(glassBackdrop)   // 顶栏采样这一层（含滚动内容）
-                .background(MiuixTheme.colorScheme.background)
+                .background(MiuixTheme.colorScheme.surface)
                 .padding(inner)
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                 .verticalScroll(pageScroll)
@@ -122,52 +124,49 @@ fun AgreementScreen(
             /* 文档头：完整标题 + 版本，对应"我同意的是哪一版" */
             Text(
                 doc.title,
-                fontSize = 22.sp,
-                lineHeight = 30.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onBackground
+                style = MiuixTheme.textStyles.title2,
+                color = MiuixTheme.colorScheme.onSurface
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 "版本 ${doc.version} · 生效日期 ${doc.date}",
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f)
             )
             Spacer(Modifier.height(18.dp))
 
-            /* 全文直接排版，章与章之间靠留白分节 */
+            /* 全文直接排版，章与章之间靠留白分节。
+             * 字号字重一律走 MiuixTheme.textStyles（之前硬编码 22/15/13sp，
+             * 不跟主题字阶，中文读起来发干、也不随系统字体缩放）。
+             * 正文用 onSurface 实色而不是压 alpha —— 深色主题下压 alpha 会发灰发闷。 */
             Column {
-                    doc.sections.forEachIndexed { index, section ->
-                        if (index > 0) Spacer(Modifier.height(22.dp))
-                        Text(
-                            section.heading,
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onBackground
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        /* 正文按换行拆段：编号条目各自成段，段间留 8dp */
-                        section.body.split("\n")
-                            .filter { it.isNotBlank() }
-                            .forEachIndexed { i, para ->
-                                if (i > 0) Spacer(Modifier.height(8.dp))
-                                Text(
-                                    para.trim(),
-                                    fontSize = 13.sp,
-                                    lineHeight = 21.sp,
-                                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.72f)
-                                )
-                            }
-                    }
+                doc.sections.forEachIndexed { index, section ->
+                    if (index > 0) Spacer(Modifier.height(20.dp))
+                    Text(
+                        section.heading,
+                        style = MiuixTheme.textStyles.title4,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    /* 正文按换行拆段：编号条目各自成段，段间留 8dp */
+                    section.body.split("\n")
+                        .filter { it.isNotBlank() }
+                        .forEachIndexed { i, para ->
+                            if (i > 0) Spacer(Modifier.height(8.dp))
+                            Text(
+                                para.trim(),
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                }
             }
 
             Spacer(Modifier.height(14.dp))
             Text(
                 "有疑问或要求删除数据，可在酷安私信 @翰德姆。",
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f)
             )
             Spacer(Modifier.height(28.dp))
         }
