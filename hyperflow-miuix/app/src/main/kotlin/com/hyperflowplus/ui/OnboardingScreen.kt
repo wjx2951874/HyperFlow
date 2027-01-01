@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -238,10 +240,67 @@ fun OnboardingScreen(state: HFState) {
                     STEP_TERMS -> StepPage(
                         icon = MiuixIcons.Lock,
                         title = "条款与声明",
-                        subtitle = "读完协议，同意后继续",
+                        subtitle = "同意之前，先看清这三件事",
                     ) {
-                        /* 这页不再自述上传什么、发到哪、不碰什么：那些都在协议正文里，
-                         * 引导页重复一遍就成了两套说法。这里只做一件事——把协议递到他手上、让他勾同意 */
+                        /* beta59：这页原先只有一行勾选，整页空得像个表单残页（用户："很少很突兀"）。
+                         * 现在把协议摘要的三条摆上来（HyperFlowAgreement.highlights），
+                         * 再给一个带版本号和章节数的全文入口 —— 摘要是摘要、正文是正文，不另编一套说法。 */
+                        AppCard {
+                            Column(
+                                Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
+                            ) {
+                                HyperFlowAgreement.highlights.forEachIndexed { i, (k, v) ->
+                                    if (i > 0) Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        text = k,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = v,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 18.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(top = 3.dp),
+                                    )
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                /* 全文入口做成一行带箭头的，别让它是句子里孤零零一个蓝色词 */
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { showAgreement = true }
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = "《用户协议与隐私政策》全文",
+                                            fontSize = 14.sp,
+                                            color = MiuixTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = "v${HyperFlowAgreement.VERSION} · " +
+                                                    "${HyperFlowAgreement.DATE} 生效 · 共 " +
+                                                    "${HyperFlowAgreement.doc.sections.size} 章",
+                                            fontSize = 11.5.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.4f),
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
                         AppCard {
                             Column(Modifier.padding(vertical = 6.dp)) {
                                 AgreementRow(
@@ -256,7 +315,9 @@ fun OnboardingScreen(state: HFState) {
                     /* 功能介绍：一个功能一页，图在上、话在下。讲完再进激活 */
                     in STEP_FEAT0 until STEP_ACTIVATE -> FeaturePage(FEATURES[step - STEP_FEAT0])
 
-                    STEP_ACTIVATE -> ActivationPage(
+                    STEP_ACTIVATE -> if (state.onboardingAlways && DemuActivation.isActivated(context)) {
+                        AlreadyActivatedPage()
+                    } else ActivationPage(
                         nick = nick,
                         onNick = { nick = it.trimStart().take(24) },
                         consent = consent,
@@ -284,6 +345,7 @@ fun OnboardingScreen(state: HFState) {
                     primaryText = when {
                         step == STEP_TERMS -> "继续"
                         step in STEP_FEAT0 until STEP_ACTIVATE -> "下一个"
+                        step == STEP_ACTIVATE && state.onboardingAlways && DemuActivation.isActivated(context) -> "继续"
                         step == STEP_ACTIVATE -> if (busy) "正在校验" else "激活并进入"
                         else -> "开始使用"
                     },
@@ -293,14 +355,16 @@ fun OnboardingScreen(state: HFState) {
                         when {
                             step == STEP_TERMS -> {
                                 DemuActivation.recordAgreement(context)
-                                step = if (DemuActivation.isActivated(context)) STEP_DONE else STEP_FEAT0
+                                /* 已激活的人平时可以直接收尾；但"启动时显示引导"模式下要完整走一遍，
+                                 * 不然点了继续就跳到完成页，功能展示整段被吃掉（用户："直接就进去了"） */
+                                step = if (DemuActivation.isActivated(context) && !state.onboardingAlways)
+                                    STEP_DONE else STEP_FEAT0
                             }
+                            step == STEP_ACTIVATE && state.onboardingAlways && DemuActivation.isActivated(context) ->
+                                step = STEP_DONE
                             step == STEP_ACTIVATE -> doActivate()
-                            step < STEP_ACTIVATE -> {
-                                // 已经激活过的人（常驻引导模式下来复习的）不用再走激活那一步
-                                step = if (step == STEP_ACTIVATE - 1 && DemuActivation.isActivated(context))
-                                    STEP_DONE else step + 1
-                            }
+                            /* 一律进激活这一步 —— 激活是门槛，不能从功能页直接跳到完成 */
+                            step < STEP_ACTIVATE -> step += 1
                             else -> finish()
                         }
                     },
@@ -1186,6 +1250,61 @@ private fun BubbleSlice() {
                     .background(MiuixTheme.colorScheme.surfaceVariant)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
+        }
+    }
+}
+
+/**
+ * 「启动时显示引导」模式下已激活用户走到这一步看到的内容。
+ *
+ * 不给他一张空表单让他重填（重填等于白跑一遍校验），也不把这一步悄悄跳过 ——
+ * 激活是门槛，页面得在，只是告诉他"这一步已经满足了"。
+ */
+@Composable
+private fun AlreadyActivatedPage() {
+    val ctx = LocalContext.current
+    val name = DemuActivation.coolapkName(ctx)
+    val uid = DemuActivation.coolapkUid(ctx)
+    val at = DemuActivation.activatedAt(ctx)
+
+    StepPage(
+        icon = MiuixIcons.Unlock,
+        title = "已经激活过了",
+        subtitle = "这台机器绑着账号，不用再填一次",
+    ) {
+        AppCard {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
+                Text(
+                    text = name ?: "已激活",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                if (uid != null) {
+                    Text(
+                        text = "酷安 UID $uid",
+                        fontSize = 12.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+                if (at != null) {
+                    Text(
+                        text = "激活时间 " + at.replace("T", " ").take(16),
+                        fontSize = 12.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "点下面的「继续」直接进主界面。想换号或看激活记录，" +
+                            "去「设置」→ 激活状态。",
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
     }
 }
