@@ -949,34 +949,121 @@ private fun CenteredFinish() {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
+        Spacer(Modifier.height(28.dp))
         if (icon != null) {
             Image(
                 bitmap = icon,
                 contentDescription = null,
                 modifier = Modifier
-                    .size(88.dp)
+                    .size(84.dp)
                     .clip(RoundedCornerShape(24.dp)),
             )
+            Spacer(Modifier.height(20.dp))
         }
-        Spacer(Modifier.height(22.dp))
         Text(
-            text = "准备完成",
+            text = "还差最后三步",
             style = MiuixTheme.textStyles.title1,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "别忘了在 LSPosed / Vector 里启用 HyperFlow 并勾选作用域，然后重启手机。" +
-                    "首页检测全绿就说明装好了。",
-            style = MiuixTheme.textStyles.body1,
+            text = "做完这三件就能用了，装没装好首页随时能看",
+            style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.height(20.dp))
+
+        AppCard {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)) {
+                FinishStep(
+                    no = 1,
+                    title = "在 Xposed 管理器里启用模块",
+                    body = "打开 LSPosed 或 Vector，把 HyperFlow 勾上；作用域要全勾。" +
+                            "android 和 system 是同一件事的两种标识，拿不准就两个都勾。",
+                )
+                FinishDivider()
+                FinishStep(
+                    no = 2,
+                    title = "重启手机",
+                    body = "注入在开机时才生效，不重启什么都不会变。",
+                )
+                FinishDivider()
+                FinishStep(
+                    no = 3,
+                    title = "回首页看检测结果",
+                    body = "全绿就是装好了；有黄的照那一行写的补，缺作用域就回去补勾。",
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "以后想再看一遍引导：设置 → 重新引导。" +
+                    "激活状态、校验记录在 设置 → 激活状态。",
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(28.dp))
     }
+}
+
+/** 完成页的一步：圆形序号 + 标题 + 一句怎么做 */
+@Composable
+private fun FinishStep(no: Int, title: String, body: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 11.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = no.toString(),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = body,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FinishDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 31.dp)
+            .height(0.5.dp)
+            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+    )
 }
 
 /**
