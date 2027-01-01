@@ -46,6 +46,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 分组标题（设置/消息/首页分组用）；onTitleClick 非空时支持无反馈连点机关入口 */
@@ -315,10 +316,11 @@ fun MiuixBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier,
         backdrop = LocalGlassBackdrop.current,
     ) {
+        /* KSU 二级页同款图标：ChevronBackward 尖角箭头 28dp，套在 40dp 圆形玻璃底里 */
         Icon(
-            imageVector = MiuixIcons.Back,
+            imageVector = MiuixIcons.ChevronBackward,
             contentDescription = "返回",
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(28.dp)
         )
     }
 }

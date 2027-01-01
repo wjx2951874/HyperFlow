@@ -1,5 +1,9 @@
 package com.hyperflowplus.ui
 
+import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -53,21 +57,19 @@ fun AgreementScreen(
     /* 1.2.0：顶栏玻璃化 —— 本页走 Nav 路由/引导页，不在 MainActivity 的 LocalGlassBackdrop
      * provider 范围内，所以自建一层录制（先铺 surface 底色再录内容），供顶栏采样。
      * 这样滚动到顶栏下面时是渐进模糊 + 圆形按钮玻璃底，而不是一块死白。 */
-    // 采样层底色用 background（与正文背景一致）——之前用 surface，浅/深色下与页面底色
-    // 有细微色差，顶栏那条带会显成一块"白框"。
-    val glassSurface = MiuixTheme.colorScheme.background
-    val glassBackdrop = rememberLayerBackdrop {
-        drawRect(glassSurface)
-        drawContent()
-    }
-    // 关键：backdrop 是离线录制的纹理，内容滚动后不会自动重录。
-    // MainActivity/消息页都是靠 scrollTick 驱动重录，这页之前没接，顶栏采样到的永远是
-    // 滚动前那张（空白的）纹理 —— 于是"白框一直在"。这里补上同一套驱动。
+    /* 1.2.0-beta10：完全照 KernelSU 二级页（AboutMiuix）的写法重做顶栏。
+     *
+     * 之前那片"白框"的根因是 GlassTopAppBar 的 backgroundAlpha 默认 1f ——
+     * 它在页面没滚动时也会画一条实心色带。KSU 的做法是 backgroundAlpha 随滚动 0→1：
+     * 未滚动时色带完全透明（顶栏只剩返回键悬在页面上），滚动后内容钻进顶栏才出现
+     * 模糊玻璃。这就是"第二页那种形式"。
+     *
+     * backdrop 用 rememberLayerBackdrop(backgroundColor = 页面底色)，
+     * 与 KSU 的 rememberBlurBackdrop 等价，不需要手动 scrollTick 重录。 */
+    val topAppBarScrollBehavior = MiuixScrollBehavior()
+    val glassBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.background)
     val pageScroll = rememberScrollState()
-    androidx.compose.runtime.LaunchedEffect(pageScroll) {
-        androidx.compose.runtime.snapshotFlow { pageScroll.value }
-            .collect { MainHolder.scrollTick++ }
-    }
+    val isScrolled = pageScroll.canScrollBackward
 
     /* 背景跟随 App 主题（AMOLED 即纯黑）。长文页不再用大色块卡片包全文：
      * 一块浅灰/深灰压在纯色底上，无论浅色还是纯黑下都显得突兀，正文直接排在背景上更干净 */
@@ -80,9 +82,20 @@ fun AgreementScreen(
                 title = "",
                 backdrop = glassBackdrop,
                 progressiveBlur = true,
-                // 官方文档写明 navigationIcon 槽必须用 GlassIconButton 包才有玻璃圆底，
-                // 之前传普通 IconButton → 只有一根裸箭头。
-                navigationIcon = { MiuixBackButton(onClick = onBack) }
+                expandable = false,
+                scrollBehavior = topAppBarScrollBehavior,
+                // 未滚动 0（无白带），滚动后 1（出现模糊玻璃）—— 与 KSU 一致
+                backgroundAlpha = { if (isScrolled) 1f else 0f },
+                navigationIcon = {
+                    // KSU 二级页同款：圆形玻璃底 + ChevronBackward 尖角箭头（28dp）
+                    GlassIconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = MiuixIcons.ChevronBackward,
+                            contentDescription = "返回",
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
             )
         }
     ) { inner ->
@@ -92,6 +105,7 @@ fun AgreementScreen(
                 .layerBackdrop(glassBackdrop)   // 顶栏采样这一层（含滚动内容）
                 .background(MiuixTheme.colorScheme.background)
                 .padding(inner)
+                .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection)
                 .verticalScroll(pageScroll)
                 .padding(horizontal = 16.dp)
         ) {
