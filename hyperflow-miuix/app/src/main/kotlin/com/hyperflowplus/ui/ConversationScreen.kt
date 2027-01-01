@@ -332,7 +332,7 @@ fun ConversationScreen(
             }
         }
     }
-    }
+
     // 气泡旁操作菜单（页面级单实例：锚点按气泡的窗口坐标算，不绑定任何行对象，滚动回收也不会崩）
     val curIndex = menuIndex
     val cur = curIndex?.let { sorted.getOrNull(it) }
