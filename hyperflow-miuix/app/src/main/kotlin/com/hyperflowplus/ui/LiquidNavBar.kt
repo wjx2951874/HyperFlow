@@ -174,22 +174,25 @@ fun LiquidNavBar(
     backdrop: LayerBackdrop? = null,
     badgeIndex: Int? = null,
     miuixGlass: Boolean = false,
+    iosLiquid: Boolean = false,
 ) {
     if (items.isEmpty()) return
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     when {
         !floatEnabled -> PlainBar(selectedTabIndex, onTabSelected, items, badgeIndex)
-        miuixGlass -> MiuixGlassBar(
+        // 液态玻璃（iOS）：自写折射那一套，必须吃到真实 backdrop
+        iosLiquid -> IosLiquidBar(
             selectedTabIndex, onTabSelected, items,
-            // 官方玻璃只有拿到真实 backdrop 才折射；没有就退化为纯材质
             backdrop = if (glassEnabled) backdrop else null,
-            badgeIndex = badgeIndex,
             navBottom = navBottom,
         )
-        else -> IosLiquidBar(
+        // 悬浮（纯材质）与柔光玻璃（真玻璃）都走官方组件，差别只在 backdrop 传不传：
+        // 悬浮传 null → 纯色胶囊不折射；柔光玻璃传真实 backdrop → 官方模糊材质
+        else -> MiuixGlassBar(
             selectedTabIndex, onTabSelected, items,
             backdrop = if (glassEnabled) backdrop else null,
+            badgeIndex = badgeIndex,
             navBottom = navBottom,
         )
     }

@@ -551,6 +551,7 @@ fun HyperFlowApp() {
                                     glassEnabled = state.bottomBarStyle == "liquid" || state.bottomBarStyle == "miuixglass",
                                     backdrop = if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "miuixglass") glassBackdrop else null,
                                     miuixGlass = state.bottomBarStyle == "miuixglass",
+                                    iosLiquid = state.bottomBarStyle == "liquid",
                                     badgeIndex = navBadgeIndex
                                 )
                             }
