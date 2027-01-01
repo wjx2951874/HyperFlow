@@ -107,6 +107,9 @@ fun EnvCheckScreen(
     var ksuVer by remember { mutableStateOf("none") }
     var lspdAlive by remember { mutableStateOf<Boolean?>(null) }
     var detected by remember { mutableStateOf(false) }
+    // beta31：点了刷新必须"看得见反应" —— 检测中按钮变淡不可点，结束后记下时间戳显示在顶卡上
+    var checking by remember { mutableStateOf(false) }
+    var lastChecked by remember { mutableStateOf("") }
 
     LaunchedEffect(detected) {
         Thread {
@@ -124,6 +127,9 @@ fun EnvCheckScreen(
                 rootOk = uid == "0"
                 ksuVer = k
                 lspdAlive = l != "none"
+                checking = false
+                lastChecked = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                    .format(java.util.Date())
             }
         }.start()
     }
@@ -243,19 +249,40 @@ fun EnvCheckScreen(
         else -> "下面标红的那几项先修，不然模块跑不起来"
     }
 
+    // 到底缺哪些作用域（底部清单用）。只算这台机器上真的装了/开了的服务，
+    // 免得让人去勾一个根本不存在的包。
+    val missingPkgs = buildList {
+        if (fw.active) {
+            if (!fw.scoped(ModuleFrameworkState.FRAMEWORK)) add("android")
+            if (!fw.scoped("com.milink.service")) add("com.milink.service")
+            if (silentOn && trustInstalled && !fw.scoped("com.xiaomi.trustservice")) add("com.xiaomi.trustservice")
+            if (cloneOn && mirrorInstalled && !fw.scoped("com.xiaomi.mirror")) add("com.xiaomi.mirror")
+            if (incallInstalled && !fw.scoped("com.android.incallui")) add("com.android.incallui")
+        }
+    }
+
     KsuPage(
         title = "环境检测",
         onBack = onBack,
         modifier = modifier,
         subtitle = "HyperFlow 接管小米互联的前提条件",
         actions = {
-            // 刷新收进顶栏：KSU 从不把"重新检测"这种操作摆在正文里
-            GlassIconButton(onClick = { detected = !detected }, size = 40.dp) {
+            // 刷新收进顶栏：KSU 从不把"重新检测"这种操作摆在正文里。
+            // 点下去必须看得见：图标变淡 = 正在跑，跑完记时间戳显示在顶卡上。
+            GlassIconButton(
+                onClick = {
+                    if (!checking) {
+                        checking = true
+                        detected = !detected
+                    }
+                },
+                size = 40.dp
+            ) {
                 Icon(
                     imageVector = MiuixIcons.Light.Refresh,
                     contentDescription = "重新检测",
                     modifier = Modifier.size(20.dp),
-                    tint = MiuixTheme.colorScheme.onBackground
+                    tint = MiuixTheme.colorScheme.onBackground.copy(alpha = if (checking) 0.3f else 1f)
                 )
             }
         }
@@ -267,6 +294,8 @@ fun EnvCheckScreen(
                 total = total,
                 title = headTitle,
                 desc = headDesc,
+                checking = checking,
+                lastChecked = lastChecked,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
@@ -315,31 +344,48 @@ fun EnvCheckScreen(
             )
         }
 
-        item(key = "action") {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(top = 18.dp, bottom = 8.dp)
-            ) {
-                Button(
-                    onClick = {
-                        Thread { runCatching { RootExec.su(fixLspScript()) } }.start()
-                        android.widget.Toast.makeText(
-                            ctx, "已写入 LSPosed 配置，重启手机后生效", android.widget.Toast.LENGTH_LONG
-                        ).show()
-                    },
-                    modifier = Modifier.fillMaxWidth()
+        // 原来这里是「勾选推荐作用域」按钮，点了往 LSPosed 的 modules_config.db 里插 scope。
+        // 实测没用：INSERT 依赖 modules 表里已有 com.hyperflowplus 这条记录，
+        // 框架没识别到模块时一行都插不进去；就算插进去也要重启才生效，
+        // 用户看不到任何变化。改成把缺的包名列出来，复制去 LSPosed 手动勾。
+        if (fw.active && missingPkgs.isNotEmpty()) {
+            item(key = "fixTitle") { SmallTitle(text = "缺的作用域") }
+            item(key = "fixList") {
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
                 ) {
-                    Text("勾选推荐作用域")
+                    Column {
+                        BasicComponent(
+                            title = "去 LSPosed 里勾上",
+                            summary = "模块 → HyperFlow → 作用域，勾下面这几个包，然后重启手机"
+                        )
+                        missingPkgs.forEach { pkg ->
+                            BasicComponent(
+                                title = pkg,
+                                endActions = {
+                                    TextButton(
+                                        text = "复制",
+                                        onClick = {
+                                            runCatching {
+                                                val cm = ctx.getSystemService(
+                                                    android.content.ClipboardManager::class.java
+                                                )
+                                                cm.setPrimaryClip(
+                                                    android.content.ClipData.newPlainText("scope", pkg)
+                                                )
+                                                android.widget.Toast.makeText(
+                                                    ctx, "已复制 $pkg", android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "一次性把 HyperFlow 需要的作用域写进框架配置。",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
             }
         }
     }
@@ -356,6 +402,8 @@ private fun HeroCard(
     total: Int,
     title: String,
     desc: String,
+    checking: Boolean,
+    lastChecked: String,
     modifier: Modifier = Modifier,
 ) {
     val accent = accentOf(level)
@@ -440,6 +488,13 @@ private fun HeroCard(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
+                Spacer(Modifier.weight(1f))
+                // 点了刷新之后这里会变，证明它真的在跑
+                Text(
+                    if (checking) "正在检测…" else if (lastChecked.isNotEmpty()) "上次 $lastChecked" else "",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f)
+                )
             }
         }
     }
