@@ -176,13 +176,14 @@ echo ==END""") }.getOrNull()
             // service.scope 只在 App 启动绑定那一刻取值，用户在 LSPosed 里新勾一项后，
             // 不重启 App 就永远看不到（refreshScopeFromShell 之前只有定义、没有调用点，
             // 灰度用户"勾上了但 App 仍显示未通过"就是这条链路断的）。
-            // 这里读真实配置（scope 文件优先，新版 LSPosed 用 modules_config.db 兜底）刷进快照。
+            // beta18 起这里只读出来做日志，不刷快照（见下方说明）。
             val scopeFileSeg = out?.substringAfter("==SCOPE_F")?.substringBefore("==SCOPE_DB") ?: ""
             val scopeDbSeg = out?.substringAfter("==SCOPE_DB")?.substringBefore("==SCOPE_E") ?: ""
             // V1.2.0-beta16：过滤条件原来写死 contains(".")，把系统框架标识 android / system
             // 当成垃圾行丢掉了（它们不含点）。后果：service 快照明明带着 android/system，
             // 检测跑一遍就被这版"实时作用域"覆盖成缺系统框架 → 重启后照样黄灯，
             // 首页永远提示"未检测到：系统框架"（用户已勾选）。
+            var scopeDebugDump = ""
             val liveScopes = (scopeFileSeg.lines() + scopeDbSeg.lines())
                 .map { it.trim() }
                 .filter {
@@ -190,8 +191,12 @@ echo ==END""") }.getOrNull()
                         (it.contains(".") || it == "android" || it == "system")
                 }
                 .distinct()
-            // 一条都没读到 = 无法判断（可能无 sqlite3、路径都不一样），保留快照不动，避免误判成"全取消"
-            com.hyperflowplus.ModuleFrameworkState.refreshScopeFromShell(liveScopes, liveScopes.isNotEmpty())
+            // V1.2.0-beta18：按用户要求回到 1.1.0 的判法 —— 这份 shell 读到的作用域只写进
+            // detect.log 供排查，不再覆盖 libxposed service 的启动快照。
+            // 理由：快照是框架从 modules_config.db 直接给的可信值；shell 读文件有多路径、
+            // 新旧格式、system 标识写法等差异，一旦覆盖就会出现「明明勾了还报未勾」。
+            // 作用域改动仍靠「重新检测 = 强停重启」重新绑定刷新（1.1.0 就是这么用的）。
+            scopeDebugDump = liveScopes.joinToString(",")
             // 框架活跃 = daemon 存活，或模块已被注入 milink/system_server（maps 命中必然框架在跑）
             val lspInstalled = lspdAlive || mlLoaded || sysLoaded
             // 模块已启用 = 框架在跑 且 有运行时注入证据（milink 或 system_server 真实注入）
@@ -209,7 +214,11 @@ echo ==END""") }.getOrNull()
                 val b64 = android.util.Base64.encodeToString(
                     out.toByteArray(), android.util.Base64.NO_WRAP
                 )
-                runCatching { RootExec.su("mkdir -p /data/adb/hyperflowplus && echo '$b64' | base64 -d > /data/adb/hyperflowplus/detect.log") }
+                val b64s = android.util.Base64.encodeToString(
+                    (out + "\n==SCOPE_READ " + scopeDebugDump).toByteArray(),
+                    android.util.Base64.NO_WRAP
+                )
+                runCatching { RootExec.su("mkdir -p /data/adb/hyperflowplus && echo '$b64s' | base64 -d > /data/adb/hyperflowplus/detect.log") }
             }
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 rootOk = r; ksuOk = k; lspOk = lspOkV > 0
