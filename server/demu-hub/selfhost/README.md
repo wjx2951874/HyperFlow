@@ -55,6 +55,19 @@ Caddy（容器 `demu-steps-caddy`）把 `admin.handemu.com` 反代到 `172.17.0.
 **DemuSteps 在这个库里没有任何独立数据**。它的客户端要么没接入上报，要么上报时没带 `app`
 字段——那就和提权混在一起无法事后拆分。要接它，必须让客户端在上报体里带 `product` 或 `app`。
 
+## 用户维度有两条通道
+
+产品按用户识别方式分两类，统计不能混用一个口径：
+
+| 通道 | 报表字段 | 适用产品 |
+| --- | --- | --- |
+| 酷安账户 | `coolapkUid` / `uid`、`coolapkName` / `name` | 走酷安激活的：提权、轻册 |
+| Demu 账户 | `demuId` / `demu_id` / `accountId` / `account_id` | 不走酷安激活、属于 Demu 账户体系的：DemuSteps |
+
+上报体带哪个字段就落哪个，`events.demu_id` 与 `events.uid` 是两列独立数据。
+后台分开统计：产品对比里显示「人数」（有酷安用户优先显示酷安，否则显示 Demu 账户），
+总览 KPI 有「覆盖酷安用户」和「覆盖 Demu 账户」两格。
+
 
 ## 登录
 

@@ -122,13 +122,14 @@ async function collect(req, env) {
 
   await env.DB.prepare(
     `INSERT INTO events (id,product,event,ts,device_id,brand,model,manufacturer,android,sdk,os_version,kernel,
-      version_name,version_code,fingerprint,abi,locale,uid,name,ip,ua,raw)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      version_name,version_code,fingerprint,abi,locale,demu_id,uid,name,ip,ua,raw)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
   )
     .bind(
       id, product, event, ts, deviceId,
       g('brand'), g('model'), g('manufacturer'), g('android'), n('sdk'), g('osVersion'), g('kernel'),
       g('versionName'), n('versionCode'), g('fingerprint'), g('abi'), g('locale'),
+      g('demuId') || g('demu_id') || g('accountId') || g('account_id'),
       g('coolapkUid') || g('uid'), g('coolapkName') || g('name'),
       ip, ua, JSON.stringify(body).slice(0, 4000)
     )
@@ -539,6 +540,7 @@ async function productsData(env, u) {
       `SELECT p.product AS product,
               (SELECT COUNT(*) FROM events e WHERE e.product = p.product) AS events,
               (SELECT COUNT(DISTINCT NULLIF(e.uid,'')) FROM events e WHERE e.product = p.product) AS users,
+              (SELECT COUNT(DISTINCT NULLIF(e.demu_id,'')) FROM events e WHERE e.product = p.product) AS demu_users,
               (SELECT COUNT(DISTINCT NULLIF(e.device_id,'')) FROM events e WHERE e.product = p.product) AS evdev,
               (SELECT MAX(e.ts) FROM events e WHERE e.product = p.product) AS last_seen
        FROM (SELECT product FROM events UNION SELECT product FROM devices) p
@@ -619,6 +621,7 @@ async function overviewData(env, url, u) {
     `SELECT COUNT(*) AS events,
             COUNT(DISTINCT NULLIF(device_id,'')) AS ev_devices,
             COUNT(DISTINCT NULLIF(uid,'')) AS ev_users,
+            COUNT(DISTINCT NULLIF(demu_id,'')) AS ev_accounts,
             SUM(CASE WHEN ts >= ? THEN 1 ELSE 0 END) AS events_today,
             MIN(NULLIF(ts,0)) AS first_ts,
             MAX(NULLIF(ts,0)) AS last_ts
@@ -630,6 +633,7 @@ async function overviewData(env, url, u) {
     events: (et || {}).events || 0,
     ev_devices: (et || {}).ev_devices || 0,
     ev_users: (et || {}).ev_users || 0,
+    ev_accounts: (et || {}).ev_accounts || 0,
     events_today: (et || {}).events_today || 0,
     first_ts: (et || {}).first_ts || 0,
     last_ts: (et || {}).last_ts || 0,
@@ -668,6 +672,7 @@ async function overviewData(env, url, u) {
             COUNT(*) AS events,
             COUNT(DISTINCT NULLIF(device_id,'')) AS devices,
             COUNT(DISTINCT NULLIF(uid,'')) AS users,
+            COUNT(DISTINCT NULLIF(demu_id,'')) AS demu_users,
             COUNT(*) AS total
      FROM events GROUP BY product ORDER BY events DESC`
   ).all();
@@ -1021,7 +1026,7 @@ async function renderOverview(){
   const maxC=Math.max(1,...(d.compare||[]).map(x=>x.events));
   const cmp=\`<div class="card"><h2>各产品对比（事件数）</h2>\${
     (d.compare||[]).length
-    ? d.compare.map(x=>\`<div class="bar"><div class="name">\${esc(x.label)}</div><div class="track"><div class="fill" style="width:\${Math.round((x.events||0)/maxC*100)}%"></div></div><div class="c">\${x.events}</div></div>\`).join('')
+    ? d.compare.map(x=>\`<div class="bar"><div class="name">\${esc(x.label)}<span style="color:var(--sub);font-size:11px;margin-left:6px">\${(x.users||0)||(x.demu_users||0)} 人</span></div><div class="track"><div class="fill" style="width:\${Math.round((x.events||0)/maxC*100)}%"></div></div><div class="c">\${x.events}</div></div>\`).join('')
     : '<div class="sub">还没有任何产品上报</div>'
   }</div>\`;
   const rf=(v,l)=>\`<div class="tab \${(RANGE||'all')===v?'on':''}" onclick="RANGE='\${v}';renderOverview()">\${l}</div>\`;
@@ -1032,6 +1037,7 @@ async function renderOverview(){
     <div class="kpi"><div class="n">\${t.events||0}</div><div class="l">事件总数</div></div>
     <div class="kpi"><div class="n">\${t.devices||0}</div><div class="l">覆盖设备</div></div>
     <div class="kpi"><div class="n">\${t.ev_users||0}</div><div class="l">覆盖酷安用户</div></div>
+    <div class="kpi"><div class="n">\${t.ev_accounts||0}</div><div class="l">覆盖 Demu 账户</div></div>
     <div class="kpi"><div class="n">\${t.events_today||0}</div><div class="l">今日事件</div></div>
   </div>
   <div class="sub" style="margin-top:10px">数据区间 \${t.first_ts?fmt(t.first_ts):'-'} 至 \${t.last_ts?fmt(t.last_ts):'-'}</div></div>
