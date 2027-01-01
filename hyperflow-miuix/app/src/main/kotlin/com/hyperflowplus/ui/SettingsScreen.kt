@@ -362,4 +362,7 @@ object MainHolder {
     // 绘制顺序在悬浮胶囊之后 → 弹窗盖住胶囊；inApp 保留键盘跟随）。FlowScreen 只设状态。
     var prefixEditOpen by androidx.compose.runtime.mutableStateOf(false)
     var prefixDraft by androidx.compose.runtime.mutableStateOf("")
+    // 1.2.0-beta12：会话详情页是否已向上滚动 —— 顶栏在 MainActivity 的 Scaffold 里，
+    // 滚动状态在 ConversationScreen 里，靠这个桥接，让顶栏 backgroundAlpha 随滚动显隐
+    var convScrolled by androidx.compose.runtime.mutableStateOf(false)
 }

@@ -127,8 +127,6 @@ fun ConversationScreen(
     var menuIndex by remember { mutableStateOf<Int?>(null) }
     // 长按那一刻气泡在窗口里的矩形 —— 菜单贴着这条消息弹（原生短信那种），不是整块底部抽屉
     var anchorRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    // 1.2.0-beta10：顶栏背景随滚动 0→1（KSU 二级页写法），未滚动时无色带
-    val topBarScrollBehavior = MiuixScrollBehavior()
     // 菜单里的「详情」
     var detailRow by remember { mutableStateOf<Array<String>?>(null) }
 
@@ -239,6 +237,12 @@ fun ConversationScreen(
             androidx.compose.runtime.snapshotFlow { cList.firstVisibleItemIndex to cList.firstVisibleItemScrollOffset }
                 .collect { MainHolder.scrollTick++ }
         }
+        // 1.2.0-beta12：把"是否已滚动"桥接给 MainActivity 里的顶栏 ——
+        // 未滚动时顶栏背景带 alpha=0（无色带），滚上去才出现模糊玻璃
+        LaunchedEffect(cList) {
+            androidx.compose.runtime.snapshotFlow { cList.canScrollBackward }
+                .collect { MainHolder.convScrolled = it }
+        }
         // v0.5.15：最早在前（asc）时打开会话默认定位到最新消息（列表底部，最新一条在导航栏避让区上方）；
         // v0.6.2：切换排序后都重新定位锚点 —— 最新在前滚到顶部（index 0 = 最新消息），
         //         最早在前滚到底部（最后一条 = 最新消息，避让区上方可见）。
@@ -252,7 +256,6 @@ fun ConversationScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
                 .padding(horizontal = 16.dp),
             state = cList,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -471,8 +474,8 @@ fun ConversationTopBar(
         backdrop = LocalGlassBackdrop.current,
         progressiveBlur = true,
         expandable = false,
-        scrollBehavior = topBarScrollBehavior,
-        backgroundAlpha = { if (cList.canScrollBackward) 1f else 0f },
+        // 未滚动 0（无色带），滚上去才出模糊玻璃 —— KSU 二级页写法
+        backgroundAlpha = { if (MainHolder.convScrolled) 1f else 0f },
         navigationIcon = {
             // V0.6.15：统一 MIUI 返回箭头（MiuixBackButton）
             MiuixBackButton(onClick = onBack)
