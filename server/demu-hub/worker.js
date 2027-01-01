@@ -774,9 +774,10 @@ async function events(env, url, u) {
   const { cond, args } = evCond(url, allow, u);
   const where = cond.length ? 'WHERE ' + cond.join(' AND ') : '';
   const limit = Math.min(300, Number(url.searchParams.get('limit')) || 80);
+  const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
   const [r, c, f] = await Promise.all([
     env.DB.prepare(`SELECT product,event,ts,device_id,model,os_version,version_name,uid,name,ip FROM events
-                    ${where} ORDER BY ts DESC LIMIT ?`).bind(...args, limit).all(),
+                    ${where} ORDER BY ts DESC LIMIT ? OFFSET ?`).bind(...args, limit, offset).all(),
     env.DB.prepare(`SELECT COUNT(*) AS c FROM events ${where}`).bind(...args).first(),
     facets(env, url, u, allow, 'events'),
   ]);
@@ -1170,7 +1171,8 @@ function resetF(kind){
 }
 
 async function renderDevices(){
-  const d=await api('/api/admin/devices'+fsQS('dv'));
+  const q0=fsQS('dv');
+  const d=await api('/api/admin/devices'+(q0?q0+'&':'?')+'limit=300');
   const o=d.options||{};
   let h='<div class="card"><h2>筛选</h2>'+rangeH('dv')
     +'<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+selH('dv','product',o.product,'全部服务')+selH('dv','model',o.model,'全部机型')+'</div>'
@@ -1184,20 +1186,40 @@ async function renderDevices(){
   $('#body').innerHTML=h;
   syncF('dv');
 }
+var EVROWS=[],EVOFF=0,EVTOTAL=0;
+function rowEv(x){
+  return '<tr><td>'+fmt(x.ts)+'</td><td>'+esc(plabel(x.product))+'</td><td>'+esc(x.event)+'</td><td>'+esc(x.model||'-')+'</td><td>'+esc(x.version_name||'-')+'</td><td>'+esc(x.name||x.uid||'-')+'</td><td>'+esc(x.ip||'-')+'</td></tr>';
+}
 async function renderEvents(){
-  const d=await api('/api/admin/events'+fsQS('ev'));
+  const d=await api('/api/admin/events'+fsQS('ev')+'&limit=80&offset=0');
   const o=d.options||{};
+  EVROWS=(d.events||[]); EVOFF=EVROWS.length; EVTOTAL=d.total||0;
   let h='<div class="card"><h2>筛选</h2>'+rangeH('ev')
     +'<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+selH('ev','product',o.product,'全部服务')+selH('ev','event',o.event,'全部行为')+'</div>'
     +'<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">'+selH('ev','model',o.model,'全部机型')+selH('ev','version',o.version,'全部版本')+'</div>'
     +qH('ev','搜关键词 / 账户 / 昵称')
-    +'<div class="sub" style="margin-top:8px">匹配 '+(d.total||0)+' 条，按时间倒序显示最近 '+(d.events||[]).length+' 条</div></div>';
+    +'<div class="sub" id="evcnt" style="margin-top:8px">匹配 '+(d.total||0)+' 条，已显示 '+EVOFF+' 条</div></div>';
   h+='<div class="card"><h2>最近事件</h2><div class="scroll"><table><tr><th>时间</th><th>服务</th><th>行为</th><th>机型</th><th>版本</th><th>账户</th><th>IP</th></tr>'
-    +(d.events||[]).map(function(x){
-      return '<tr><td>'+fmt(x.ts)+'</td><td>'+esc(plabel(x.product))+'</td><td>'+esc(x.event)+'</td><td>'+esc(x.model||'-')+'</td><td>'+esc(x.version_name||'-')+'</td><td>'+esc(x.name||x.uid||'-')+'</td><td>'+esc(x.ip||'-')+'</td></tr>';
-    }).join('')+'</table></div></div>';
+    +EVROWS.map(rowEv).join('')+'</table></div>'
+    +'<div class="row" style="margin-top:10px"><button class="mini" id="evmore" onclick="moreEvents()">加载更多</button></div></div>';
   $('#body').innerHTML=h;
   syncF('ev');
+  updMoreBtn();
+}
+async function moreEvents(){
+  const d=await api('/api/admin/events'+fsQS('ev')+'&limit=80&offset='+EVOFF);
+  EVROWS=EVROWS.concat(d.events||[]); EVOFF=EVROWS.length;
+  const tb=document.querySelector('#body .scroll table');
+  if(tb){tb.innerHTML='<tr><th>时间</th><th>服务</th><th>行为</th><th>机型</th><th>版本</th><th>账户</th><th>IP</th></tr>'+EVROWS.map(rowEv).join('')}
+  const c=document.getElementById('evcnt');
+  if(c)c.textContent='匹配 '+EVTOTAL+' 条，已显示 '+EVROWS.length+' 条';
+  updMoreBtn();
+}
+function updMoreBtn(){
+  const b=document.getElementById('evmore');
+  if(!b)return;
+  if(EVTOTAL&&EVROWS.length>=EVTOTAL){b.textContent='已全部加载';b.disabled=true}
+  else{b.textContent='加载更多';b.disabled=false}
 }
 async function renderUsers(){
   const d=await api('/api/admin/users'+fsQS('us'));
