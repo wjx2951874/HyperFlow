@@ -321,7 +321,11 @@ fun ConversationScreen(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                        .background(
+                            if (selectedRows.isNotEmpty()) MiuixTheme.colorScheme.error.copy(alpha = 0.12f)
+                            else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                        )
                         .clickable(enabled = selectedRows.isNotEmpty()) {
                             if (selectedRows.isEmpty()) return@clickable
                             if (selectedRows.none { it.getOrNull(3) == "local" }) {
@@ -334,7 +338,7 @@ fun ConversationScreen(
                                 showDeleteConfirm = true
                             }
                         }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -354,7 +358,8 @@ fun ConversationScreen(
                     Spacer(Modifier.width(22.dp))
                     Row(
                         modifier = Modifier
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.10f))
                             .clickable {
                                 val body = selectedRows.firstOrNull()?.getOrElse(2) { "" } ?: ""
                                 runCatching {

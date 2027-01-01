@@ -159,6 +159,12 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
     var menuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // v0.5.15：会话多选模式（长按进入，学小米短信 ActionMode：勾选 + 底部操作栏）
     var selMode by remember { mutableStateOf(false) }
+    // beta29：多选时底栏那 4 个 tab 要让位给删除操作条 —— 底栏在 MainActivity 渲染，
+    // 这里把状态桥接出去；离开页面时复位，避免"退出去底栏还没回来"
+    LaunchedEffect(selMode) { MainHolder.messagesSelecting = selMode }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { MainHolder.messagesSelecting = false }
+    }
     var selConvos by remember { mutableStateOf(setOf<String>()) }
     var batchDel by remember { mutableStateOf(false) }
     // 1.1.0 M9：页内搜索（小米原版）—— 常驻输入条，输入实时过滤；取消=清空
@@ -184,8 +190,9 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         state = mList,
         // v0.5.12：悬浮胶囊避让 —— 列表滚到底最后一行停在胶囊上沿（不遮挡）
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            bottom = (if (MainHolder.bottomPad == androidx.compose.ui.unit.Dp.Unspecified) 0.dp else MainHolder.bottomPad) +
-                if (selMode) 64.dp else 0.dp
+            bottom = if (selMode) 76.dp
+            else if (MainHolder.bottomPad == androidx.compose.ui.unit.Dp.Unspecified) 0.dp
+            else MainHolder.bottomPad
         )
     ) {
         // 1.1.0 M9：搜索改小米原版页内效果 —— 常驻输入条（自动聚焦弹键盘），输入实时过滤下方列表
@@ -296,8 +303,10 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         }
     }
 
-    // 底部操作条：小米短信多选时下方那条（删除）。固定贴屏幕底，长度撑满。
+    // 底部操作条：多选时顶掉那 4 个 tab（MainHolder.messagesSelecting 已桥接出去），
+    // 这里换成按钮式的「删除」。未勾选时置灰不可点，和小米短信一致。
     if (selMode) {
+        val hasSel = selConvos.isNotEmpty()
         Row(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -308,26 +317,39 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         ) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = selConvos.isNotEmpty()) {
-                        if (selConvos.isNotEmpty()) batchDel = true
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        if (hasSel) MiuixTheme.colorScheme.error.copy(alpha = 0.12f)
+                        else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                    )
+                    .clickable(enabled = hasSel) {
+                        if (hasSel) batchDel = true
                     }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = "删除",
-                    tint = MiuixTheme.colorScheme.error,
+                    tint = if (hasSel) MiuixTheme.colorScheme.error
+                    else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.35f),
                     modifier = Modifier.size(20.dp)
                 )
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     "删除",
                     style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.error
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (hasSel) MiuixTheme.colorScheme.error
+                    else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.35f)
                 )
             }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "已选 ${selConvos.size} 个会话",
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+            )
         }
     }
 

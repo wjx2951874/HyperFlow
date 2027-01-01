@@ -324,7 +324,8 @@ fun HyperFlowApp() {
             // 内容最后一行可滚到胶囊上沿（不遮挡、不留白）
             // beta27：进会话详情不显示底面悬浮栏，底部也就没有避让区了（否则列表尾部空一大块）
             MainHolder.bottomPad =
-                if (state.bottomBarStyle != "standard" && conversation == null) 96.dp else 0.dp
+                if (state.bottomBarStyle != "standard" && conversation == null && !MainHolder.messagesSelecting) 96.dp
+                else 0.dp
 
             // 液态玻璃 backdrop：在 Scaffold 内容区挂 layerBackdrop 捕获页面内容，供悬浮胶囊折射。
             // InstallerX 同款结构：胶囊在 bottomBar 槽（内容区之外、绘制顺序在内容之后）采样，
@@ -526,7 +527,9 @@ Scaffold(
                         // 悬浮胶囊 overlay：在录制容器之外（不污染录制层）、内容 Box 之内
                         // （采样坐标与录制容器同根，换算合法 → 玻璃真实折射、不黑、不闪退）
                         // beta27：会话详情页不显示悬浮导航栏（用户要求：点进对话就别再压那一条）
-                        if (state.bottomBarStyle != "standard" && conversation == null) {
+                        // beta29：消息页多选时也收起 —— 下面要换成「删除」操作条，不能两条件叠在一起
+                        if (state.bottomBarStyle != "standard" && conversation == null &&
+                            !MainHolder.messagesSelecting) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                                 LiquidNavBar(
                                     selectedTabIndex = tab,

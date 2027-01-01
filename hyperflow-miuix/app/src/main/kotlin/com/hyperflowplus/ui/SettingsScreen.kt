@@ -365,4 +365,8 @@ object MainHolder {
     // 1.2.0-beta12：会话详情页是否已向上滚动 —— 顶栏在 MainActivity 的 Scaffold 里，
     // 滚动状态在 ConversationScreen 里，靠这个桥接，让顶栏 backgroundAlpha 随滚动显隐
     var convScrolled by androidx.compose.runtime.mutableStateOf(false)
+    // 1.2.0-beta29：消息页是否处于多选 —— 底栏（4 个 tab）在 MainActivity 里渲染，
+    // 多选状态在 MessagesScreen 里，靠这个桥接：多选时把悬浮 tab 收起来，
+    // 让位给底部的「删除 / 复制」操作条，否则两条件叠在一起。
+    var messagesSelecting by androidx.compose.runtime.mutableStateOf(false)
 }
