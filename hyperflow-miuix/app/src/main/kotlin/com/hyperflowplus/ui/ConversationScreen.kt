@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import com.hyperflowplus.HFState
 import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
@@ -352,19 +353,23 @@ fun ConversationTopBar(
     onBack: () -> Unit,
     onSetSort: (String) -> Unit
 ) {
-    TopAppBar(
+    // 1.2.0：同 KSU —— 玻璃顶栏，返回键/排序按钮带圆形玻璃底
+    GlassTopAppBar(
         title = sender,
         subtitle = "",
+        backdrop = LocalGlassBackdrop.current,
+        progressiveBlur = true,
         navigationIcon = {
             // V0.6.15：统一 MIUI 返回箭头（MiuixBackButton）
             MiuixBackButton(onClick = onBack)
         },
         actions = {
-            // 排序：页内 Overlay，renderInRootScaffold 强制画到根 Scaffold 层，
-            // 不开独立 Dialog（否则丢 NavigationEventDispatcherOwner 闪退）
-            OverlayIconDropdownMenu(
-                entry = DropdownEntry(
-                    items = listOf(
+            // 排序：官方玻璃版下拉（HfGlassMenu 封装），弹层真模糊
+            HfGlassMenu(
+                icon = MiuixIcons.Sort,
+                contentDescription = "排序",
+                tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f),
+                entries = listOf(
                         DropdownItem(
                             text = "最新在前",
                             selected = desc,
@@ -375,16 +380,8 @@ fun ConversationTopBar(
                             selected = !desc,
                             onClick = { if (desc) onSetSort("asc") }
                         )
-                    )
-                ),
-                renderInRootScaffold = true,
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Sort,
-                    contentDescription = "排序",
-                    tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f)
                 )
-            }
+            )
         }
     )
 }

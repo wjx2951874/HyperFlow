@@ -71,6 +71,7 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import android.widget.Toast
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -91,6 +92,7 @@ import com.hyperflowplus.ui.GuideScreen
 import com.hyperflowplus.ui.GuideType
 import com.hyperflowplus.ui.BarBlurHost
 import com.hyperflowplus.ui.HyperDialog
+import com.hyperflowplus.ui.HfGlassMenu
 import com.hyperflowplus.ui.LocalGlassBackdrop
 import com.hyperflowplus.ui.LiquidNavBar
 import com.hyperflowplus.ui.LogListScreen
@@ -356,22 +358,25 @@ fun HyperFlowApp() {
                         )
                         // V0.6.16.6：KSU 同款全屏搜索展开时隐藏主 TopAppBar（真正的"搜索页"）
                     } else {
-                        TopAppBar(
+                        // 1.2.0：学 KSU 新版 —— 顶栏换成官方玻璃 TopAppBar。
+                        // 大标题随内容滚动收起，收起后操作按钮自动获得圆形玻璃底（靠 scrollBehavior
+                        // 判定 isContentScrolled），bar 本身 progressiveBlur 做渐进模糊。
+                        GlassTopAppBar(
                             title = title,
                             largeTitle = title,
-                            color = MiuixTheme.colorScheme.surface,
-                            titleColor = MiuixTheme.colorScheme.onSurface,
-                            largeTitleColor = MiuixTheme.colorScheme.onSurface,
+                            backdrop = glassBackdrop,
+                            progressiveBlur = true,
                             scrollBehavior = topBarScroll,
                             actions = {
                             if (tab == 2) {
-                            // 排序：官方 OverlayIconDropdownMenu（Scaffold popupHost 托管，不再手搓 Popup）
+                            // 排序：官方玻璃版 GlassIconDropdownMenu（HfGlassMenu 封装，弹层真模糊）
                             val curSort = state.archiveSort
                             val dim = if (curSort.startsWith("name")) "name" else "time"
                             val desc = curSort.endsWith("desc")
-                            OverlayIconDropdownMenu(
-                                entry = DropdownEntry(
-                                    items = listOf(
+                            HfGlassMenu(
+                                icon = MiuixIcons.Sort,
+                                contentDescription = "排序",
+                                entries = listOf(
                                         // 分组标题（禁用、不可点，仅分隔"依据"与"方向"两组）
                                         DropdownItem(
                                             text = "排序依据",
@@ -425,21 +430,13 @@ fun HyperFlowApp() {
                                                 )
                                             }
                                         )
-                                    )
-                                ),
-                                // 画到根 Scaffold overlay 层、不开独立 Dialog；
-                                // 否则新 composition 拿不到 NavDisplay 的 NavigationEventDispatcherOwner 而崩
-                                renderInRootScaffold = true,
-                            ) {
-                                top.yukonga.miuix.kmp.basic.Icon(
-                                    imageVector = MiuixIcons.Sort,
-                                    contentDescription = "排序"
                                 )
-                            }
+                            )
                             // 显示模式：官方 OverlayIconDropdownMenu
-                            OverlayIconDropdownMenu(
-                                entry = DropdownEntry(
-                                    items = listOf(
+                            HfGlassMenu(
+                                icon = MiuixIcons.Filter,
+                                contentDescription = "显示模式",
+                                entries = listOf(
                                         DropdownItem(
                                             text = "实时与本地合并显示",
                                             selected = state.msgMode == "all",
@@ -455,15 +452,8 @@ fun HyperFlowApp() {
                                             selected = state.msgMode == "local",
                                             onClick = { state.setMsgMode("local") }
                                         )
-                                    )
-                                ),
-                                renderInRootScaffold = true,
-                            ) {
-                                top.yukonga.miuix.kmp.basic.Icon(
-                                    imageVector = MiuixIcons.Filter,
-                                    contentDescription = "显示模式"
                                 )
-                            }
+                            )
                         }
                     }
                     )
