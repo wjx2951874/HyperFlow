@@ -1,5 +1,6 @@
 package com.hyperflowplus.ui
 
+import com.hyperflowplus.navigation.Route
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -83,6 +84,8 @@ data class FeatureGap(val label: String, val reason: String, val action: String,
 @Composable
 fun HomeScreen(state: HFState, modifier: Modifier = Modifier, onOpenGuide: (GuideType) -> Unit = {}) {
     val ctx = LocalContext.current
+    // beta19：环境检测升级成二级清单页，首页三张状态卡统一跳进去
+    val nav = com.hyperflowplus.navigation.LocalNavigator.current
     // v0.5.13：连点「重新检测」3 次 → 隐藏入口弹窗（环境正常为何无法使用 / 一键软重启 / 复制日志）
     var showLspTrouble by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(true) }
@@ -423,7 +426,7 @@ echo ==END""") }.getOrNull()
                 bgIcon = Icons.Rounded.ErrorOutline,
                 title = "未获取到 Root 权限",
                 desc = "0/3 项通过 · 点击查看情况",
-                onClick = { showRootDetail = true }
+                onClick = { nav.push(Route.EnvCheck) }
             )
             if (showRootDetail) {
                 HyperDialog(
@@ -500,7 +503,7 @@ echo ==END""") }.getOrNull()
                 bgIcon = Icons.Rounded.CheckCircleOutline,
                 title = "环境已就绪",
                 desc = "$passed/3 项通过 · 点击查看检测详情",
-                onClick = { showEnvDetail = true }
+                onClick = { nav.push(Route.EnvCheck) }
             )
             if (showEnvDetail) {
                 HyperDialog(
@@ -565,7 +568,7 @@ echo ==END""") }.getOrNull()
                 desc = if (missingScopeText.isNotEmpty() && lspModuleState != 3 && rootEnvOk)
                     missingScopeHint
                 else "$passed/3 项通过 · 点击查看情况",
-                onClick = { showMore = true }
+                onClick = { nav.push(Route.EnvCheck) }
             )
             // 查看更多弹窗：逐项红标未成功项，右侧"去解决"
             if (showMore) {
@@ -634,11 +637,14 @@ echo ==END""") }.getOrNull()
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (gap.key != null) {
-                                    TextButton(onClick = {
-                                        state.set(gap.key, false)
-                                        if (gap.key == "silent_auth") state.clearAuth()
-                                        detect()
-                                    }) { Text("关掉") }
+                                    TextButton(
+                                        text = "关掉",
+                                        onClick = {
+                                            state.set(gap.key, false)
+                                            if (gap.key == "silent_auth") state.clearAuth()
+                                            detect()
+                                        }
+                                    )
                                 }
                             }
                         }

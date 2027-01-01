@@ -33,4 +33,8 @@ sealed interface Route : NavKey {
     /** 妙享直通 · 锁屏密码预设置录入 */
     @Serializable
     data object AuthSetup : Route
+
+    /** 环境检测清单（beta19：从首页状态卡进入，逐项列作用域与功能依赖） */
+    @Serializable
+    data object EnvCheck : Route
 }

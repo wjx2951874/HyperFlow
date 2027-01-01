@@ -19,6 +19,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.hyperflowplus.HFState
 import com.hyperflowplus.HyperFlowApp
 import com.hyperflowplus.ui.AuthSetupScreen
+import com.hyperflowplus.ui.EnvCheckScreen
 import com.hyperflowplus.ui.AgreementScreen
 import com.hyperflowplus.ui.LicensesScreen
 import com.hyperflowplus.ui.LogListScreen
@@ -126,6 +127,12 @@ fun AppNavigation() {
                 // 返回统一走系统返回键（图案输入时 AuthSetupScreen 内 BackHandler 已拦截）。
                 entry<Route.AuthSetup> {
                     AuthSetupScreen(HFState, onBack = { navigator.pop() })
+                }
+                entry<Route.EnvCheck>(swipeDismiss = swipeBackDirection) {
+                    EnvCheckScreen(
+                        onBack = { navigator.pop() },
+                        onOpenAuthSetup = { navigator.push(Route.AuthSetup) }
+                    )
                 }
             }
         }
