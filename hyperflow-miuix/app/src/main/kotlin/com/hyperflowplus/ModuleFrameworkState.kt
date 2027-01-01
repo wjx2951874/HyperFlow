@@ -95,8 +95,12 @@ object ModuleFrameworkState {
         if (!cur.connected) return
         if (!fileExists) return
         val scopes = scopeLines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toSet()
-        // 允许空集合覆盖：全取消勾选 = 空 scope = 未就绪（原 isNotEmpty 条件导致永远刷不进 → 取消勾选仍显示就绪）
-        if (scopes != cur.scope) {
+        // V1.2.0-beta16：读取源可能不全 —— 部分 LSPosed 变体的 scope 文件只列应用包、不列系统框架行，
+        // 而 service 快照是框架直给的可信值。快照里有 android/system、读到的却没有，说明这次读取不准，
+        // 一律不覆盖，避免「用户明明勾了系统框架，重启后仍显示黄灯」。
+        val readIncomplete = cur.scope.any { it == "android" || it == "system" } &&
+            scopes.none { it == "android" || it == "system" }
+        if (!readIncomplete && scopes != cur.scope) {
             mutableSnapshot.value = cur.copy(scope = scopes)
         }
     }

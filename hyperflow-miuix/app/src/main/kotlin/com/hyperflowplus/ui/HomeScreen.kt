@@ -179,9 +179,16 @@ echo ==END""") }.getOrNull()
             // 这里读真实配置（scope 文件优先，新版 LSPosed 用 modules_config.db 兜底）刷进快照。
             val scopeFileSeg = out?.substringAfter("==SCOPE_F")?.substringBefore("==SCOPE_DB") ?: ""
             val scopeDbSeg = out?.substringAfter("==SCOPE_DB")?.substringBefore("==SCOPE_E") ?: ""
+            // V1.2.0-beta16：过滤条件原来写死 contains(".")，把系统框架标识 android / system
+            // 当成垃圾行丢掉了（它们不含点）。后果：service 快照明明带着 android/system，
+            // 检测跑一遍就被这版"实时作用域"覆盖成缺系统框架 → 重启后照样黄灯，
+            // 首页永远提示"未检测到：系统框架"（用户已勾选）。
             val liveScopes = (scopeFileSeg.lines() + scopeDbSeg.lines())
                 .map { it.trim() }
-                .filter { it.isNotEmpty() && it.contains(".") && !it.startsWith("#") && !it.startsWith("--") }
+                .filter {
+                    it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("--") &&
+                        (it.contains(".") || it == "android" || it == "system")
+                }
                 .distinct()
             // 一条都没读到 = 无法判断（可能无 sqlite3、路径都不一样），保留快照不动，避免误判成"全取消"
             com.hyperflowplus.ModuleFrameworkState.refreshScopeFromShell(liveScopes, liveScopes.isNotEmpty())
