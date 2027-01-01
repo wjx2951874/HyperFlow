@@ -1,5 +1,10 @@
 package com.hyperflowplus.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,13 +13,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hyperflowplus.demu.DemuActivation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
@@ -65,6 +74,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
     var checking by remember { mutableStateOf(false) }
     var checkMsg by remember { mutableStateOf("") }
     var showDeactivate by remember { mutableStateOf(false) }
+    var confirmLeft by remember { mutableStateOf(0) }
 
     val activated = remember(refresh) { DemuActivation.isActivated(ctx) }
     val name = remember(refresh) { DemuActivation.coolapkName(ctx) }
@@ -93,6 +103,17 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
         CheckStats(checks.size, ok, fail, unknown, firstAt, binds)
     }
 
+    /* 弹出即开始 5 秒倒计时：红色确认键在倒数结束前不可点 */
+    LaunchedEffect(showDeactivate) {
+        if (showDeactivate) {
+            confirmLeft = 5
+            while (confirmLeft > 0) {
+                delay(1000)
+                confirmLeft--
+            }
+        }
+    }
+
     fun runCheck() {
         if (checking) return
         checking = true
@@ -117,6 +138,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     KsuPage(
         title = "激活状态",
         onBack = onBack,
@@ -393,30 +415,84 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
         }
     }
 
-    /* 取消激活的二次确认。这里的 KsuPage 显式关掉了 Scaffold 的 popupHost，
-     * 所以不能用页面内的 HyperDialog（点了不会有任何反应）—— 换成独立窗口的 ConfirmDialog，
-     * 顺便用 5 秒倒计时挡一下误触。 */
-    if (showDeactivate) {
-        ConfirmDialog(
-            show = showDeactivate,
-            title = "取消激活",
-            content = "取消后本机激活标记会被清除，App 退回引导页，需要重新激活才能使用；" +
-                    "同时停止向服务器上报任何设备信息。\n" +
-                    "本机这条「取消激活」会留在操作记录里，包括当时的账号和时间；" +
-                    "服务端已上传的历史需要删除请酷安私信 @翰德姆。\n" +
-                    "为避免误触，请等待 5 秒后点击确定。",
-            countdownSec = 5,
-            confirmText = "确认取消激活",
-            confirmDanger = true,
-            onConfirm = {
-                showDeactivate = false
-                DemuActivation.deactivate(ctx)
-                refresh++
-                onBack()
-                MainHolder.onReopenOnboarding()
-            },
-            onDismiss = { showDeactivate = false }
-        )
+    /* 取消激活的二次确认。
+     *
+     * 之前用 HyperDialog / ConfirmDialog，两个最后都落在 miuix 的 OverlayDialog 上，
+     * 要靠 Scaffold 的 popupHost 才能渲染；KsuPage 显式把 popupHost 传成 { } 关掉了宿主，
+     * 于是"点取消激活没有任何反应"。这里不再走任何弹窗宿主，直接用页面内的浮层：
+     * 遮罩 + 底部卡片，渲染在当前页面里，一定能弹出来。
+     * 确认键是实心红，5 秒倒计时挡误触。 */
+    AnimatedVisibility(
+        visible = showDeactivate,
+        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
+        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 }),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+            Card(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(
+                        text = "取消激活",
+                        style = MiuixTheme.textStyles.title4,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "取消后本机激活标记会被清空，App 退回引导页，要重新激活才能用；" +
+                                "同时停止向服务器上报任何设备信息。\n" +
+                                "这条操作会留在下面的记录里，包括当时的账号和时间；" +
+                                "服务端已上传的历史要删，请酷安私信 @翰德姆。",
+                        style = MiuixTheme.textStyles.body2,
+                        lineHeight = 20.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    if (confirmLeft > 0) {
+                        Text(
+                            text = "$confirmLeft 秒后才能确认，先看清上面的后果",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { showDeactivate = false },
+                            colors = ButtonDefaults.buttonColors(),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("算了")
+                        }
+                        Button(
+                            onClick = {
+                                showDeactivate = false
+                                DemuActivation.deactivate(ctx)
+                                refresh++
+                                onBack()
+                                MainHolder.onReopenOnboarding()
+                            },
+                            enabled = confirmLeft == 0,
+                            colors = ButtonDefaults.buttonColors(
+                                color = MiuixTheme.colorScheme.error,
+                                disabledColor = MiuixTheme.colorScheme.error.copy(alpha = 0.25f),
+                                contentColor = Color.White,
+                                disabledContentColor = Color.White.copy(alpha = 0.6f)
+                            ),
+                            modifier = Modifier.weight(1.25f)
+                        ) {
+                            Text("确认取消", fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
     }
 }
 

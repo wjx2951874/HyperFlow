@@ -809,7 +809,13 @@ echo ==END""") }.getOrNull()
         Spacer(Modifier.height(12.dp))
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                DevInfoRow(Icons.Filled.Memory, "内核", kernV.ifEmpty { "未知" }, expandable = true)
+                DevInfoRow(
+                    Icons.Filled.Memory,
+                    "内核",
+                    kernV.ifEmpty { "未知" },
+                    expandable = true,
+                    defaultExpanded = true
+                )
                 DevInfoRow(Icons.Filled.Info, "应用版本", "HyperFlow v${BuildConfig.VERSION_NAME}",
                     bottomPadding = 0.dp)
             }
@@ -914,9 +920,11 @@ private fun DevInfoRow(
     content: String,
     bottomPadding: androidx.compose.ui.unit.Dp = 24.dp,
     onTap: (() -> Unit)? = null,
-    expandable: Boolean = false
+    expandable: Boolean = false,
+    // 1.2.0：内核这类一定要看全的行进来就展开，不用再点一下
+    defaultExpanded: Boolean = false
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(defaultExpanded) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
