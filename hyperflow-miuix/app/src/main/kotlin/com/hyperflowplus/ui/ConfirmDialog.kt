@@ -79,14 +79,24 @@ fun ConfirmDialog(
             if (onCheckedConfirm != null) onCheckedConfirm(checked) else onConfirm()
         }
     }
+    // 1.2.0：按系统弹窗观感 —— 按钮不再是实心色块，改成「淡色半透明底 + 同色文字」，
+    // 底色带 alpha 后能透出弹窗自身玻璃材质，危险操作（删除类）为淡红底红字。
     val confirmColors = if (confirmDanger) {
         ButtonDefaults.buttonColors(
-            color = MiuixTheme.colorScheme.error,
-            contentColor = MiuixTheme.colorScheme.onError
+            color = MiuixTheme.colorScheme.error.copy(alpha = 0.15f),
+            contentColor = MiuixTheme.colorScheme.error
         )
     } else {
-        ButtonDefaults.buttonColorsPrimary()
+        ButtonDefaults.buttonColors(
+            color = MiuixTheme.colorScheme.primary.copy(alpha = 0.15f),
+            contentColor = MiuixTheme.colorScheme.primary
+        )
     }
+    // 取消：淡中性底 + 主文字色（原来是 secondaryVariant 不透明灰块）
+    val cancelColors = ButtonDefaults.buttonColors(
+        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+        contentColor = MiuixTheme.colorScheme.onSurface
+    )
     HyperDialog(
         title = title,
         summary = content,
@@ -133,7 +143,7 @@ fun ConfirmDialog(
             Row(Modifier.fillMaxWidth()) {
                 Button(
                     onClick = { onCancel() },
-                    colors = ButtonDefaults.buttonColors(),
+                    colors = cancelColors,
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(cancelText)
