@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -55,6 +56,7 @@ import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Sort
 import top.yukonga.miuix.kmp.icon.extended.More
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Surface
@@ -155,81 +157,42 @@ fun ConversationScreen(
     }
     // 页面底 = 主题 surface（浅 #F7F7F7 / 暗 #000000）＝ 真实短信详情页底色
     Column(modifier.fillMaxSize().background(MiuixTheme.colorScheme.surface)) {
-        // 多选操作栏：已选 N 条 + 复制（仅单选）/ 删除 / 取消（系统短信长按多选同款交互；
-        // v0.5.15：单选时提供复制（用户：哪有一口气复制两条的），多选多条时隐藏复制）
+        // 多选 ActionMode：照小米短信官方 —— 左「取消」、中「已选 N 项」、右「全选」。
+        // 删除 / 复制不再挤在这一行里，统一挪到列表下方的操作条。
         if (selectionMode) {
+            val allSelected = sorted.isNotEmpty() && selected.size == sorted.size
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "已选 ${selected.size} 条",
+                    "取消",
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .clickable { selectionMode = false; selected = emptySet() }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+                Text(
+                    "已选 ${selected.size} 项",
                     style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.SemiBold,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
-                // 复制（仅单选时显示，复制该条正文到剪贴板）
-                if (selected.size == 1) {
-                    Row(
-                        modifier = Modifier
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                            .clickable {
-                                val body = selectedRows.firstOrNull()?.getOrElse(2) { "" } ?: ""
-                                runCatching {
-                                    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
-                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("HyperFlow消息", body))
-                                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.ContentCopy,
-                            contentDescription = "复制",
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            "复制",
-                            style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.primary
-                        )
-                    }
-                }
-                // 删除：MIUI ActionMode 同款（红色垃圾桶 + 红色文字，短信 App 删除语义）
-                Row(
+                Text(
+                    if (allSelected) "取消全选" else "全选",
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.primary,
                     modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                        .clickable(
-                            enabled = selectedRows.isNotEmpty(),
-                            onClick = {
-                                if (selectedRows.isEmpty()) return@clickable
-                                if (selectedRows.none { it.getOrNull(3) == "local" }) {
-                                    Toast.makeText(context, "小米实时读到的删不掉（小米互联弹窗里的也一样），点取消退出就行", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    showDeleteConfirm = true
-                                }
-                            }
-                        )
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = "删除",
-                        tint = MiuixTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        "删除",
-                        style = MiuixTheme.textStyles.body1,
-                        color = MiuixTheme.colorScheme.error
-                    )
-                }
-                TextButton(text = "取消", onClick = { selectionMode = false; selected = emptySet() })
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .clickable {
+                            // 全选 / 取消全选：取消全选只清空勾选，不退出多选模式
+                            selected = if (allSelected) emptySet() else sorted.indices.toSet()
+                        }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
             }
         }
         // v0.5.12：悬浮胶囊避让 —— 列表滚到底最后一行停在胶囊上沿（不遮挡）
@@ -289,7 +252,9 @@ fun ConversationScreen(
                     // 注：分身流转的都是"收到"的通知，无自发消息，故全部渲染为左侧收气泡
                     // （真实短信里的绿色"发"气泡不适用）。
                     // 长按进入多选（系统短信逻辑），多选模式下点击切换选中、选中项描边高亮。
-                    val maxBubbleWidth = (LocalConfiguration.current.screenWidthDp.dp - 72.dp)
+                    // 多选时右侧要放复选框，气泡宽度相应收窄，不然会被挤到屏幕外
+                    val maxBubbleWidth =
+                        (LocalConfiguration.current.screenWidthDp.dp - if (selectionMode) 112.dp else 72.dp)
                     var bubbleRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
                     Row(
                         Modifier.fillMaxWidth(),
@@ -330,6 +295,88 @@ fun ConversationScreen(
                                         menuIndex = index
                                     }
                                 )
+                        )
+                        // 多选时每行右侧一个官方复选框（小米短信 ActionMode 同款）；
+                        // onClick 交给整条气泡处理，避免点复选框和点气泡两套逻辑打架
+                        if (selectionMode) {
+                            Spacer(Modifier.weight(1f))
+                            Checkbox(
+                                state = if (isSel) ToggleableState.On else ToggleableState.Off,
+                                onClick = null,
+                                modifier = Modifier.padding(start = 10.dp, top = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // 底部操作条：就是小米短信多选时下面那条（删除 / 复制）。复制只在单选时给，
+        // 符合"哪有一下子复制两条"的直觉。
+        if (selectionMode) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .clickable(enabled = selectedRows.isNotEmpty()) {
+                            if (selectedRows.isEmpty()) return@clickable
+                            if (selectedRows.none { it.getOrNull(3) == "local" }) {
+                                Toast.makeText(
+                                    context,
+                                    "小米实时读到的删不掉（小米互联弹窗里的也一样），点取消退出就行",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                showDeleteConfirm = true
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = "删除",
+                        tint = MiuixTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "删除",
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.error
+                    )
+                }
+                if (selected.size == 1) {
+                    Spacer(Modifier.width(22.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .clickable {
+                                val body = selectedRows.firstOrNull()?.getOrElse(2) { "" } ?: ""
+                                runCatching {
+                                    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("HyperFlow消息", body))
+                                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = "复制",
+                            tint = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "复制",
+                            style = MiuixTheme.textStyles.body1,
+                            color = MiuixTheme.colorScheme.primary
                         )
                     }
                 }

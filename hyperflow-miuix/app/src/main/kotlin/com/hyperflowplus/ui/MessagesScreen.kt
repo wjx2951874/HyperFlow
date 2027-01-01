@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +51,7 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.RadioButton
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -182,65 +184,51 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         state = mList,
         // v0.5.12：悬浮胶囊避让 —— 列表滚到底最后一行停在胶囊上沿（不遮挡）
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            bottom = if (MainHolder.bottomPad == androidx.compose.ui.unit.Dp.Unspecified) 0.dp else MainHolder.bottomPad
+            bottom = (if (MainHolder.bottomPad == androidx.compose.ui.unit.Dp.Unspecified) 0.dp else MainHolder.bottomPad) +
+                if (selMode) 64.dp else 0.dp
         )
     ) {
         // 1.1.0 M9：搜索改小米原版页内效果 —— 常驻输入条（自动聚焦弹键盘），输入实时过滤下方列表
         item(key = "searchBar") {
             SearchBar(searchStatus, { searchStatus = it })
         }
-        // v0.5.15：多选操作栏（长按会话进入，小米短信 ActionMode 同款：已选 N 个会话 + 删除 + 取消）
+        // 多选 ActionMode：照小米短信官方 —— 左「取消」、中「已选 N 个会话」、右「全选」。
+        // 删除移到屏幕底部的操作条（和小米一样在下边），不再挤在这一行。
         if (selMode) {
+            val allSel = shownConvos.isNotEmpty() && selConvos.size == shownConvos.size
             item(key = "actionMode") {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Text(
+                        "取消",
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { selMode = false; selConvos = emptySet() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
                     Text(
                         "已选 ${selConvos.size} 个会话",
                         style = MiuixTheme.textStyles.body1,
                         fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f)
                     )
-                    Row(
+                    Text(
+                        if (allSel) "取消全选" else "全选",
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(
-                                enabled = selConvos.isNotEmpty(),
-                                onClick = { if (selConvos.isNotEmpty()) batchDel = true }
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "删除",
-                            tint = MiuixTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            "删除",
-                            style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.error
-                        )
-                    }
-                    // 1.2.0：多选补「全选 / 取消全选」
-                    TextButton(
-                        text = if (selConvos.size == shownConvos.size && shownConvos.isNotEmpty()) "取消全选" else "全选",
-                        onClick = {
-                            selConvos = if (selConvos.size == shownConvos.size && shownConvos.isNotEmpty())
-                                emptySet() else shownConvos.map { it.first }.toSet()
-                        }
-                    )
-                    TextButton(
-                        text = "取消",
-                        onClick = {
-                            selMode = false
-                            selConvos = emptySet()
-                        }
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                selConvos = if (allSel) emptySet() else shownConvos.map { it.first }.toSet()
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -303,6 +291,41 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(start = 16.dp),
                     thickness = 0.5.dp,
                     color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
+                )
+            }
+        }
+    }
+
+    // 底部操作条：小米短信多选时下方那条（删除）。固定贴屏幕底，长度撑满。
+    if (selMode) {
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(MiuixTheme.colorScheme.surface)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = selConvos.isNotEmpty()) {
+                        if (selConvos.isNotEmpty()) batchDel = true
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = "删除",
+                    tint = MiuixTheme.colorScheme.error,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "删除",
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.error
                 )
             }
         }
@@ -472,30 +495,23 @@ private fun ConversationRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (selectionMode) {
-            RadioButton(
-                selected = isSel,
-                onClick = onOpen,
-                modifier = Modifier.padding(end = 10.dp)
+        // 头像圈：名称首字（纯号码取后 4 位），底色按名称散列，浅色底 + 同色字。
+        // 多选时头像照常显示——小米短信是把复选框放右边，不是把左边换成单选圈。
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(avatarColor.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                initial,
+                style = MiuixTheme.textStyles.body1,
+                fontWeight = FontWeight.SemiBold,
+                color = avatarColor
             )
-        } else {
-            // 头像圈：名称首字（纯号码取后 4 位），底色按名称散列，浅色底 + 同色字
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(avatarColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    initial,
-                    style = MiuixTheme.textStyles.body1,
-                    fontWeight = FontWeight.SemiBold,
-                    color = avatarColor
-                )
-            }
-            Spacer(Modifier.width(12.dp))
         }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             // 行 1：发送人（加粗）+ 时间（右，灰字；不再拼"来自设备"，避免一行挤成麻花）
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -535,6 +551,14 @@ private fun ConversationRow(
                 "${rows.size}",
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.35f)
+            )
+        }
+        // 右侧复选框（小米短信 ActionMode 同款位置）；点击交给整行，避免两套点击打架
+        if (selectionMode) {
+            Spacer(Modifier.width(10.dp))
+            Checkbox(
+                state = if (isSel) ToggleableState.On else ToggleableState.Off,
+                onClick = null
             )
         }
     }
