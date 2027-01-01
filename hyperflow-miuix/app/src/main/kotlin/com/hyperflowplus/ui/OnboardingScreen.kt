@@ -3,6 +3,13 @@ package com.hyperflowplus.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -267,11 +274,23 @@ fun OnboardingScreen(state: HFState) {
     Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (step != STEP_WELCOME) {
-                OnboardingHeader(onBack = { step -= 1 })
+                OnboardingHeader(
+                    onBack = { step -= 1 },
+                    progress = step.toFloat() / STEP_DONE.toFloat()
+                )
             }
 
             Box(Modifier.weight(1f)) {
-                when (step) {
+                AnimatedContent(
+                    targetState = step,
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        (slideInHorizontally { if (forward) it / 5 else -it / 5 } + fadeIn(tween(220))) togetherWith
+                            (slideOutHorizontally { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
+                    },
+                    label = "onboarding",
+                ) { s ->
+                when (s) {
                     STEP_WELCOME -> WelcomePage(onContinue = { step = STEP_TERMS })
 
                     STEP_TERMS -> StepPage(
@@ -350,7 +369,11 @@ fun OnboardingScreen(state: HFState) {
                     }
 
                     /* 功能介绍：一个功能一页，图在上、话在下。讲完再进激活 */
-                    in STEP_FEAT0 until STEP_ACTIVATE -> FeaturePage(FEATURES[step - STEP_FEAT0])
+                    in STEP_FEAT0 until STEP_ACTIVATE -> FeaturePage(
+                        f = FEATURES[s - STEP_FEAT0],
+                        index = s - STEP_FEAT0 + 1,
+                        total = FEATURES.size,
+                    )
 
                     STEP_ACTIVATE -> if (state.onboardingAlways && DemuActivation.isActivated(context)) {
                         AlreadyActivatedPage()
@@ -373,6 +396,7 @@ fun OnboardingScreen(state: HFState) {
                     )
 
                     else -> CenteredFinish()
+                }
                 }
             }
 
@@ -418,21 +442,41 @@ fun OnboardingScreen(state: HFState) {
 
 /** 顶部条：只留返回箭头。 */
 @Composable
-private fun OnboardingHeader(onBack: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = MiuixIcons.ChevronBackward,
-                contentDescription = "上一步",
-                tint = MiuixTheme.colorScheme.onSurface,
+private fun OnboardingHeader(onBack: () -> Unit, progress: Float = 0f) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = MiuixIcons.ChevronBackward,
+                    contentDescription = "上一步",
+                    tint = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+        }
+        /* 一条很细的进度：走到第几步不用数页面，抬眼看一眼就知道还剩多少 */
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MiuixTheme.colorScheme.primary)
             )
         }
+        Spacer(Modifier.height(10.dp))
     }
 }
 
@@ -1121,7 +1165,7 @@ private data class Feat(
  * 文字只补充图里看不出来的部分（限制、副作用、开关位置）。
  */
 @Composable
-private fun FeaturePage(f: Feat) {
+private fun FeaturePage(f: Feat, index: Int = 0, total: Int = 0) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1144,6 +1188,14 @@ private fun FeaturePage(f: Feat) {
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 460.dp),
         )
+        if (total > 0) {
+            Text(
+                text = "第 $index / $total 项",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
         Spacer(Modifier.height(18.dp))
         AppCard {
             Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)) {
