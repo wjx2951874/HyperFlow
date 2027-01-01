@@ -200,8 +200,8 @@ object ContributorsApi {
                     )
                 )
             }
+            val url = o.optString("url").trim()
             out.add(
-                val url = o.optString("url").trim()
                 Contributor(
                     name = name,
                     handle = o.optString("handle").trim(),

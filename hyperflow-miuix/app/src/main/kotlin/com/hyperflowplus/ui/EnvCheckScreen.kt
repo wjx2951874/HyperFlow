@@ -727,6 +727,8 @@ private fun EnvHero(
         ready == total -> OK_GREEN
         else -> WARN_ORANGE
     }
+    // 圆环颜色要在组合期取好：DrawScope 里的 lambda 不是 @Composable 上下文
+    val track = trackColor
     val head = when {
         baseIssues > 0 -> "有 $baseIssues 项没就绪"
         noFeature -> "环境都正常了"
@@ -751,7 +753,7 @@ private fun EnvHero(
                     val sw = 8.dp.toPx()
                     // 轨道
                     drawArc(
-                        color = trackColor,
+                        color = track,
                         startAngle = -90f, sweepAngle = 360f, useCenter = false,
                         style = androidx.compose.ui.graphics.drawscope.Stroke(
                             width = sw,
