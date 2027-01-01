@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.sp
 import com.hyperflowplus.demu.AgreementDoc
 import com.hyperflowplus.demu.HyperFlowAgreement
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import androidx.compose.foundation.layout.size
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -49,10 +52,20 @@ fun AgreementScreen(
     /* 1.2.0：顶栏玻璃化 —— 本页走 Nav 路由/引导页，不在 MainActivity 的 LocalGlassBackdrop
      * provider 范围内，所以自建一层录制（先铺 surface 底色再录内容），供顶栏采样。
      * 这样滚动到顶栏下面时是渐进模糊 + 圆形按钮玻璃底，而不是一块死白。 */
-    val glassSurface = MiuixTheme.colorScheme.surface
+    // 采样层底色用 background（与正文背景一致）——之前用 surface，浅/深色下与页面底色
+    // 有细微色差，顶栏那条带会显成一块"白框"。
+    val glassSurface = MiuixTheme.colorScheme.background
     val glassBackdrop = rememberLayerBackdrop {
         drawRect(glassSurface)
         drawContent()
+    }
+    // 关键：backdrop 是离线录制的纹理，内容滚动后不会自动重录。
+    // MainActivity/消息页都是靠 scrollTick 驱动重录，这页之前没接，顶栏采样到的永远是
+    // 滚动前那张（空白的）纹理 —— 于是"白框一直在"。这里补上同一套驱动。
+    val pageScroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(pageScroll) {
+        androidx.compose.runtime.snapshotFlow { pageScroll.value }
+            .collect { MainHolder.scrollTick++ }
     }
 
     /* 背景跟随 App 主题（AMOLED 即纯黑）。长文页不再用大色块卡片包全文：
@@ -66,7 +79,18 @@ fun AgreementScreen(
                 title = "",
                 backdrop = glassBackdrop,
                 progressiveBlur = true,
-                navigationIcon = { MiuixBackButton(onClick = onBack) }
+                // 1.2.0-beta5：官方文档写明 navigationIcon 必须用 GlassIconButton 包才有玻璃底，
+                // 之前传的是普通 IconButton → 只有一根裸箭头、没有圆底。
+                // 图标也从细线 MiuixIcons.Back 换成 Material 圆角箭头（视觉更接近系统返回键）。
+                navigationIcon = {
+                    GlassIconButton(onClick = onBack) {
+                        top.yukonga.miuix.kmp.basic.Icon(
+                            imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "返回",
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
             )
         }
     ) { inner ->
@@ -76,7 +100,7 @@ fun AgreementScreen(
                 .layerBackdrop(glassBackdrop)   // 顶栏采样这一层（含滚动内容）
                 .background(MiuixTheme.colorScheme.background)
                 .padding(inner)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScroll)
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(16.dp))
