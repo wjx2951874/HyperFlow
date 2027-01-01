@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +38,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Refresh
@@ -153,6 +153,7 @@ fun EnvCheckScreen(
 
     val silentOn = state.cfg.optBoolean("silent_auth", false)
     val cloneOn = state.cfg.optBoolean("clone_transfer", false)
+    val forceOn = state.cfg.optBoolean("force_transfer", false)
     val trustInstalled = remember { pkgExists(ctx, "com.xiaomi.trustservice") }
     val mirrorInstalled = remember { pkgExists(ctx, "com.xiaomi.mirror") }
     val incallInstalled = remember { pkgExists(ctx, "com.android.incallui") }
@@ -200,14 +201,15 @@ fun EnvCheckScreen(
                 )
             )
         }
-        if (incallInstalled) {
+        // 解锁时（亮屏）也流转 —— 这是开关控制的，没开就别在列表里占位置
+        if (forceOn && incallInstalled) {
             add(
                 Feature(
-                    name = "来电流转",
+                    name = "解锁时流转",
                     needPkg = "com.android.incallui",
                     needLabel = "电话界面",
-                    whenOk = "亮屏来电也能转到平板、电脑",
-                    whenMissing = "只有锁屏来电才会转",
+                    whenOk = "解锁状态下来电、消息也能转到平板电脑",
+                    whenMissing = "只有锁屏时才会转",
                 )
             )
         }
@@ -307,7 +309,22 @@ fun EnvCheckScreen(
             ) {
                 Column {
                     featureStates.forEachIndexed { i, item ->
-                        FeatureRow(feature = item.first, ok = item.second, serviceOff = item.third)
+                        FeatureRow(
+                            feature = item.first,
+                            ok = item.second,
+                            serviceOff = item.third,
+                            onCopyPkg = {
+                                val pkg = if (item.first.needPkg == ModuleFrameworkState.FRAMEWORK)
+                                    "android" else item.first.needPkg
+                                runCatching {
+                                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("scope", pkg))
+                                    android.widget.Toast.makeText(
+                                        ctx, "已复制 $pkg", android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                        )
                         if (i != featureStates.lastIndex) {
                             Box(
                                 Modifier
@@ -350,60 +367,6 @@ fun EnvCheckScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 缺的作用域：直接给包名，能复制去 LSPosed 勾
-        val missing = featureStates
-            .filter { !it.second && !it.third }
-            .map { it.first }
-            .distinctBy { it.needPkg }
-        if (missing.isNotEmpty()) {
-            item(key = "fixTitle") { SmallTitle("去 LSPosed 勾这些") }
-            item(key = "fixList") {
-                Card(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Column {
-                        missing.forEach { f ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        if (f.needPkg == ModuleFrameworkState.FRAMEWORK) "android" else f.needPkg,
-                                        style = MiuixTheme.textStyles.body1,
-                                        color = MiuixTheme.colorScheme.onBackground
-                                    )
-                                    Text(
-                                        f.needLabel,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                    )
-                                }
-                                TextButton(
-                                    text = "复制",
-                                    onClick = {
-                                        runCatching {
-                                            val pkg =
-                                                if (f.needPkg == ModuleFrameworkState.FRAMEWORK) "android" else f.needPkg
-                                            val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                                            cm.setPrimaryClip(android.content.ClipData.newPlainText("scope", pkg))
-                                            android.widget.Toast.makeText(
-                                                ctx, "已复制 $pkg", android.widget.Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                )
-                            }
                         }
                     }
                 }
@@ -521,7 +484,12 @@ private fun NoticeCard(
  * 下面一行说清它依赖谁、现在会失去什么。
  */
 @Composable
-private fun FeatureRow(feature: Feature, ok: Boolean, serviceOff: Boolean) {
+private fun FeatureRow(
+    feature: Feature,
+    ok: Boolean,
+    serviceOff: Boolean,
+    onCopyPkg: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -561,19 +529,41 @@ private fun FeatureRow(feature: Feature, ok: Boolean, serviceOff: Boolean) {
                 }
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            buildString {
-                append("需要「").append(feature.needLabel).append("」")
-                when {
-                    serviceOff -> append("。它在系统设置里被停用了，勾作用域也不会生效")
-                    ok -> append("：").append(feature.whenOk)
-                    else -> append("，现在").append(feature.whenMissing)
+        // 正常的不占第二行；只有出问题才解释原因和后果
+        if (!ok) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                if (serviceOff)
+                    "「${feature.needLabel}」在系统设置里被停用了，勾作用域也不会生效"
+                else "缺「${feature.needLabel}」作用域，现在${feature.whenMissing}",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+            // 要勾的包名做成一个能点的胶囊：点一下复制，去 LSPosed 粘贴即可
+            if (!serviceOff) {
+                Spacer(Modifier.height(7.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.07f))
+                        .clickable(onClick = onCopyPkg)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        feature.needPkg,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.82f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "复制",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.primary
+                    )
                 }
-            },
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-        )
+            }
+        }
     }
 }
 
