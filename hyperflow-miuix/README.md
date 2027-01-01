@@ -98,9 +98,10 @@ HyperOS 的「小米互联 / 妙享桌面」通知流转**默认只在锁屏时�
 构建于以下开源项目之上，特此致谢（完整许可列表见 App 内"设置 → 关于 → 开源许可"）：
 
 - **[Miuix](https://github.com/compose-miuix-ui/miuix)**（Apache-2.0）—— Compose Multiplatform UI 组件库（HyperOS 原生质感）
-- **[KernelSU](https://github.com/tiann/KernelSU)**（GPL-3.0）—— 内核级 Root 与模块机制
-- **[LSPosed](https://github.com/LSPosed/LSPosed)**（GPL-3.0）—— Xposed 框架与 libxposed API
-- **[InstallerX Revived](https://github.com/wxxsfxyzm/InstallerX-Revived)**（GPL-3.0）—— 悬浮导航栏 / 液态玻璃结构参考（`Scaffold bottomBar` + `rememberLayerBackdrop` 方案）
+- **[libxposed API](https://github.com/libxposed/api)**（Apache-2.0）—— 模块与 Xposed 框架通信的接口
+- **AndroidX / Jetpack Compose**（Apache-2.0）—— 应用与界面的基础框架
+
+本项目只用 Apache-2.0 许可的开源组件。运行环境不是本项目代码：模块需在内核级 Root 与 LSPosed 框架下运行，这两者只是运行平台。
 
 各开源项目版权归其原作者所有，请遵守对应许可证条款。
 

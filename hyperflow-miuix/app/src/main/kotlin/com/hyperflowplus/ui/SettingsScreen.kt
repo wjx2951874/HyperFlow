@@ -278,7 +278,7 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                 )
                 /* beta35：上一轮我把"开源仓"理解成这一页，把许可声明删了 —— 删错了。
                  * 用户要删的是"查看源代码"（准备闭源，不再给源码入口）。
-                 * 第三方库的许可声明必须留着，这是 Apache-2.0 / GPL-3.0 分发的硬要求。 */
+                 * 第三方库的许可声明必须留着，这是 Apache-2.0 等开源许可分发的硬要求。 */
                 ArrowPreference(
                     title = "致谢与许可",
                     summary = "帮着挑毛病的人，和用到的开源项目",

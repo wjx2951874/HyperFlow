@@ -90,26 +90,6 @@ You may reproduce and distribute copies of the Work or Derivative Works thereof 
 完整条款见 https://www.apache.org/licenses/LICENSE-2.0
 """.trimIndent()
 
-// GNU GPL v3 节选（完整文本见官网）
-private val GPL3 = """
-GNU GENERAL PUBLIC LICENSE
-Version 3, 29 June 2007
-
-Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
-
-The GNU General Public License is a free, copyleft license for software and other kinds of works.
-
-The licenses for most software and other practical works are designed to take away your freedom to share and change the works. By contrast, the GNU General Public License is intended to guarantee your freedom to share and change all versions of a program--to make sure it remains free software for all its users.
-
-When you convey a copy of a covered work, you must also convey, for each covered work that you convey, the corresponding source code under the terms of this License, on one of the following ways:
-(a) Convey the object code in, or embodied in, a physical product; or
-(b) Convey the object code in a material medium (offering at least three days and at a location customary for such offers); or
-(c) Convey the object code via a network server, free of charge; or
-(d) Convey the object code in, or embodied in, a physical product, accompanied by a written offer valid for at least three years to give any third party access to the corresponding source code.
-
-完整条款见 https://www.gnu.org/licenses/gpl-3.0.txt
-""".trimIndent()
-
 /**
  * 只列仓库，不标版本 —— 之前每行还挂着"内置""—"这种没意义的版本号，
  * 用户说"有些内置啥玩意儿，这些去掉"，现在全删了，一行只有 名称 + 作者·许可证。
@@ -126,18 +106,18 @@ private val LIBS = listOf(
     Lib(
         name = "LSPosed",
         author = "LSPosed",
-        license = "GPL-3.0",
+        license = "运行环境",
         url = "https://github.com/LSPosed/LSPosed",
-        desc = "模块被注入到系统里的前提，作用域配置也从它上报的快照读。",
-        licenseText = GPL3,
+        desc = "模块注入与作用域的提供者，只是运行平台，项目不含其代码。",
+        licenseText = "",
     ),
     Lib(
-        name = "libxposed-api",
-        author = "LSPosed",
-        license = "GPL-3.0",
-        url = "https://github.com/LSPosed/LSPosed",
+        name = "libxposed API",
+        author = "libxposed",
+        license = "Apache-2.0",
+        url = "https://github.com/libxposed/api",
         desc = "模块与框架通信用的接口，模块是否被启用靠它判断。",
-        licenseText = GPL3,
+        licenseText = APACHE2,
     ),
     Lib(
         name = "AndroidX / Jetpack Compose",
@@ -354,20 +334,23 @@ private fun LibDetailPage(lib: Lib, onBack: () -> Unit) {
                 }
             }
         }
-        item(key = "d4") { SmallTitle("许可证节选（${lib.license}）") }
-        item(key = "d5") {
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-            ) {
-                Text(
-                    lib.licenseText,
-                    style = MiuixTheme.textStyles.footnote1,
-                    lineHeight = 18.sp,
-                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(16.dp)
-                )
+        // 没有许可证节选的条目（例如只作运行环境、未随附代码的框架）不画这块空白卡片
+        if (lib.licenseText.isNotBlank()) {
+            item(key = "d4") { SmallTitle("许可证节选（${lib.license}）") }
+            item(key = "d5") {
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Text(
+                        lib.licenseText,
+                        style = MiuixTheme.textStyles.footnote1,
+                        lineHeight = 18.sp,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
             }
         }
         item(key = "d6") {

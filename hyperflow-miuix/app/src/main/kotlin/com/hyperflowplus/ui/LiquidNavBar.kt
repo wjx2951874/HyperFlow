@@ -7,10 +7,9 @@ package com.hyperflowplus.ui
 //   liquid     液态玻璃：同上，但把官方 GlassStyle 的折射率调强（GlassRefract.ior）——
 //              折射由 miuix 官方 shader 完成，边缘位移靠 ior 而非自制 AGSL
 //
-// 说明：liquid 这一态此前是 InstallerX 的 FloatingBottomBar（GPL-3.0）移植，
-// 为满足闭源发布要求已整体移除——连同 animation/ 的三个 GPL 文件、util/DragGestureInspector
-// 与 liquid/ 那套自制折射 shader。现在这一态的拖拽、指示器、惯性、选中态全部由
-// 官方 GlassNavigationBar 负责，本项目只提供样式参数。
+// 说明：liquid 这一态此前移植自第三方实现，其许可证与本项目的闭源发布不兼容，
+// 已整体移除（连同随附的手势/动画类与自制折射 shader）。现在这一态的拖拽、指示器、
+// 惯性、选中态全部由官方 GlassNavigationBar 负责，本项目只提供样式参数。
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
