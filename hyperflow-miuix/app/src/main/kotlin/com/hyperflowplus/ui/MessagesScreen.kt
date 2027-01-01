@@ -365,7 +365,7 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         if (localRows.isEmpty()) {
             // 全是小米端实时消息：数据源在小米端，删除无意义 → 仅提示，不弹删除
             Toast.makeText(
-                androidx.compose.ui.platform.LocalContext.current,
+                pageCtx,
                 "小米实时读到的删不掉（小米互联弹窗里的也一样），点取消退出就行",
                 Toast.LENGTH_SHORT
             ).show()
@@ -385,7 +385,7 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                     state.deleteFlowRows(localRows)
                     // 删完立刻报结果：删了几条、还有几条在小米端删不掉
                     Toast.makeText(
-                        androidx.compose.ui.platform.LocalContext.current,
+                        pageCtx,
                         if (liveCount > 0) "已删除 ${localRows.size} 条，另有 $liveCount 条实时消息删不掉"
                         else "已删除 ${localRows.size} 条",
                         Toast.LENGTH_SHORT
@@ -403,7 +403,7 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         val selLive = selRows.map { it.second }.flatten().size - selLocal.size
         if (selLocal.isEmpty()) {
             Toast.makeText(
-                androidx.compose.ui.platform.LocalContext.current,
+                pageCtx,
                 "小米实时读到的删不掉（小米互联弹窗里的也一样），点取消退出就行",
                 Toast.LENGTH_SHORT
             ).show()
@@ -424,7 +424,7 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                 onConfirm = {
                     state.deleteFlowRows(selLocal)
                     Toast.makeText(
-                        androidx.compose.ui.platform.LocalContext.current,
+                        pageCtx,
                         if (selLive > 0) "已删除 ${selLocal.size} 条，另有 $selLive 条实时消息删不掉"
                         else "已删除 ${selLocal.size} 条",
                         Toast.LENGTH_SHORT
