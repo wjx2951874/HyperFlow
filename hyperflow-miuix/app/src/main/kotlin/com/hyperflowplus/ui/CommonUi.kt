@@ -1,6 +1,6 @@
 package com.hyperflowplus.ui
 
-import top.yukonga.miuix.kmp.icon.extended.Check
+import top.yukonga.miuix.kmp.icon.extended.Ok
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -124,7 +124,7 @@ fun HfGlassMenu(
                     Spacer(Modifier.weight(1f))
                     if (entry.selected) {
                         Icon(
-                            imageVector = MiuixIcons.Check,
+                            imageVector = MiuixIcons.Ok,
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
