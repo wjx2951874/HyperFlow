@@ -241,9 +241,11 @@ fun HyperFlowApp() {
         LaunchedEffect(Unit) {
             val ctx = state.ctx
             // beta58：设置里打开「启动时显示引导」后，每次冷启动都先过一遍引导（数据不动）
+            /* beta60：激活不再是启动门槛 —— 引导里可以跳过激活（用户："那节其实也可以跳过"）。
+             * 否则跳过一次，下次冷启动又被拦回引导，跳过就成了摆设。
+             * 现在只有"没走完首次流程""没同意过协议""手动开了常驻引导"三种情况才弹。 */
             state.showOnboarding = state.onboardingAlways || !state.firstRunDone ||
-                    (ctx != null && (!com.hyperflowplus.demu.DemuActivation.isActivated(ctx) ||
-                            !com.hyperflowplus.demu.DemuActivation.hasAgreed(ctx)))
+                    (ctx != null && !com.hyperflowplus.demu.DemuActivation.hasAgreed(ctx))
         }
 
         // 1.2.0：启动时静默复核激活状态 + 每日一次心跳上报

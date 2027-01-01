@@ -179,11 +179,14 @@ fun OnboardingScreen(state: HFState) {
 
     /** 进主界面：没有激活一律退回激活步骤，不做"跳过" */
     fun finish() {
-        if (!DemuActivation.isActivated(context)) {
-            step = STEP_ACTIVATE
-            message = "需要先完成激活才能使用"
-            return
-        }
+        state.markFirstRunDone()
+        state.showOnboarding = false
+    }
+
+    /** 跳过激活直接进主界面 —— 数据照留，只是留一条记录。 */
+    fun skipActivation() {
+        DemuActivation.logEvent(context, "skip_activation", "跳过了激活", "未绑定账号")
+        DemuActivation.event(context, "activation_skipped")
         state.markFirstRunDone()
         state.showOnboarding = false
     }
@@ -330,6 +333,7 @@ fun OnboardingScreen(state: HFState) {
                             DemuActivation.event(context, "activation_open_author")
                             runCatching { uriHandler.openUri(DemuActivation.AUTHOR_COOLAPK) }
                         },
+                        onSkip = { skipActivation() },
                     )
 
                     else -> CenteredFinish()
@@ -646,6 +650,7 @@ private fun ActivationPage(
     message: String,
     onOpenAgreement: () -> Unit,
     onOpenAuthor: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     val context = LocalContext.current
     Column(
@@ -823,6 +828,30 @@ private fun ActivationPage(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+
+        /* beta60：激活这一步可以跳过（用户："那节其实也可以跳过"）。
+         * 放成不带底色的文字操作，别跟主按钮抢位置；也让"先去看看再决定"的人有个正当出口，
+         * 而不是让他只能强行关掉 App。 */
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = "暂不激活，先进入",
+            fontSize = 14.sp,
+            color = MiuixTheme.colorScheme.primary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { onSkip() }
+                .padding(vertical = 10.dp),
+        )
+        Text(
+            text = "跳过也能用，只是「设置」里会一直标着未激活，激活后这个提示消失。",
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
