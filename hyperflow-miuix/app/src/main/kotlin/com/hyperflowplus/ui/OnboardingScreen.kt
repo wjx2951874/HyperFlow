@@ -1218,17 +1218,31 @@ private fun AfterArt(kind: FeatArt) {
                 AppNoticeCard(PKG_WECHAT, "微信", "李雷", "在吗？今晚的作业发我一份", null)
             }
             FeatArt.CLONE -> {
-                AppNoticeCard(PKG_WECHAT, "微信", "【双开】李雷", "在吗？今晚的作业发我一份", null)
-                VLink(ok = true, note = "在另一台设备点开")
+                /* 这条是分身发出来的通知，标题带着【双开】前缀 —— badge 直接标"分身"，
+                 * 免得看图的人以为这是主应用的通知 */
+                AppNoticeCard(PKG_WECHAT, "微信", "【双开】李雷", "在吗？今晚的作业发我一份", "分身")
+                VLink(ok = true, note = "在另一台设备上点开它")
+                TargetHint("另一台手机 / 平板 · 只开了分身")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MiniAppCard("主应用 · 未唤起", dim = true)
+                    MiniAppCard("主应用 · 没被唤起", dim = true)
                     MiniAppCard("分身 · 已打开", dim = false, badge = "双开")
                 }
             }
-            FeatArt.STRAIGHT -> AuthBox()
+            FeatArt.STRAIGHT -> {
+                TargetHint("平板 / 电脑上的妙享桌面，正在连这台手机")
+                AuthBox()
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "框自己关掉，直接就能操作这台手机",
+                    fontSize = 10.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+            }
             FeatArt.SMS -> {
-                AppNoticeCard(PKG_MMS, "信息", "【中国移动】流量已用 80%", "来自平板 · 刚刚", "来自平板")
-                VLink(ok = true, note = "存进消息页")
+                /* badge 和正文原来都在说"来自平板"，重复；badge 留给"来源设备"，正文写时间 */
+                AppNoticeCard(PKG_MMS, "信息", "【中国移动】流量已用 80%", "刚刚", "来自平板")
+                VLink(ok = true, note = "存进这台手机的消息页")
+                TargetHint("这台手机 · 消息页")
                 SmsThread()
             }
         }
@@ -1594,13 +1608,7 @@ private fun AuthBox() {
             color = if (ok) MiuixTheme.colorScheme.primary
             else MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
-        if (ok) {
-            Text(
-                "授权框自动关闭",
-                fontSize = 10.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
+
     }
 }
 
