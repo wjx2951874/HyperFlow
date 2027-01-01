@@ -538,8 +538,10 @@ fun HyperFlowApp() {
                                     },
                                     items = tabs.map { it.icon to it.title },
                                     floatEnabled = true,
-                                    glassEnabled = state.bottomBarStyle == "liquid" || state.bottomBarStyle == "miuixglass",
-                                    backdrop = if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "miuixglass") glassBackdrop else null,
+                                    // 1.2.0：三种浮动态都吃真实 backdrop（悬浮 = 模糊材质，液态玻璃 = 折射，
+                                    // 柔光玻璃 = 官方材质）。KSU 的悬浮本身也是默认开模糊的，不该退化成纯色块。
+                                    glassEnabled = true,
+                                    backdrop = glassBackdrop,
                                     miuixGlass = state.bottomBarStyle == "miuixglass",
                                     iosLiquid = state.bottomBarStyle == "liquid",
                                     badgeIndex = navBadgeIndex

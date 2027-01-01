@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -111,8 +112,12 @@ private fun MiuixGlassBar(
             selectedIndex = selectedTabIndex,
             onSelect = onTabSelected,
             backdrop = bd,
-            // 宽度完全交给官方：组件内部自己 .fillMaxWidth() + 左右 8dp 内容边距，
-            // 这里不再加任何水平内缩，保持官方原样的满宽胶囊。
+            // 1.2.0：照 KSU BottomBarMiuix 上游写法 —— 左右各 24dp 内缩 + 最大 400dp，
+            // 官方内部那个 .fillMaxWidth() 是在传入 modifier 之后追加的，不会吃掉这里的 padding，
+            // 所以胶囊不再贴边；平板/横屏也不会拉成一条长带。
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 400.dp),
             defaultWindowInsetsPadding = false,
         )
     }
@@ -127,6 +132,8 @@ private fun IosLiquidBar(
     items: List<Pair<ImageVector, String>>,
     backdrop: LayerBackdrop?,
     navBottom: Dp,
+    // 1.2.0：悬浮 = Blur（有模糊无折射，KSU 悬浮同款）；液态玻璃 = LiquidGlass（折射色散全开）
+    mode: FloatingBottomBarMode = FloatingBottomBarMode.LiquidGlass,
 ) {
     // backdrop 由 MainActivity 在 Scaffold 内容区挂 layerBackdrop 捕获页面内容
     // （InstallerX 同款结构：胶囊在内容层之外绘制，采样不卷入自身，不递归不闪退）
@@ -142,7 +149,7 @@ private fun IosLiquidBar(
             selectedIndex = { selectedTabIndex },
             onSelected = onTabSelected,
             backdrop = bd,
-            mode = FloatingBottomBarMode.LiquidGlass,
+            mode = mode,
             iconContent = { item, _ ->
                 Icon(
                     imageVector = item.first,
@@ -181,19 +188,27 @@ fun LiquidNavBar(
 
     when {
         !floatEnabled -> PlainBar(selectedTabIndex, onTabSelected, items, badgeIndex)
-        // 液态玻璃（iOS）：自写折射那一套，必须吃到真实 backdrop
-        iosLiquid -> IosLiquidBar(
-            selectedTabIndex, onTabSelected, items,
-            backdrop = if (glassEnabled) backdrop else null,
-            navBottom = navBottom,
-        )
-        // 悬浮（纯材质）与柔光玻璃（真玻璃）都走官方组件，差别只在 backdrop 传不传：
-        // 悬浮传 null → 纯色胶囊不折射；柔光玻璃传真实 backdrop → 官方模糊材质
-        else -> MiuixGlassBar(
+        // 柔光玻璃：官方 GlassNavigationBar + 官方模糊材质（KSU 非悬浮形态）
+        miuixGlass -> MiuixGlassBar(
             selectedTabIndex, onTabSelected, items,
             backdrop = if (glassEnabled) backdrop else null,
             badgeIndex = badgeIndex,
             navBottom = navBottom,
+        )
+        // 液态玻璃（iOS）：InstallerX/KSU FloatingBottomBar，折射+色散全开
+        iosLiquid -> IosLiquidBar(
+            selectedTabIndex, onTabSelected, items,
+            backdrop = if (glassEnabled) backdrop else null,
+            navBottom = navBottom,
+            mode = FloatingBottomBarMode.LiquidGlass,
+        )
+        // 悬浮：同一条 FloatingBottomBar，但只上模糊材质、不做折射 ——
+        // 这才是「悬浮」原本的观感（KSU 打开悬浮也是它），官方无 backdrop 的材质胶囊看着像系统自带的。
+        else -> IosLiquidBar(
+            selectedTabIndex, onTabSelected, items,
+            backdrop = if (glassEnabled) backdrop else null,
+            navBottom = navBottom,
+            mode = FloatingBottomBarMode.Blur,
         )
     }
 }
