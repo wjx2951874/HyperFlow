@@ -309,11 +309,32 @@ fun EnvCheckScreen(
             GlassIconButton(
                 onClick = {
                     if (!checking) {
-                        checking = true
-                        detected++
-                        android.widget.Toast.makeText(
-                            ctx, "重新读取配置…", android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                    checking = true
+                    // 作用域快照只在 App 启动、模块绑定框架的那一刻生成（HFApplication.onServiceBind
+                    // → ModuleFrameworkState.onServiceBound）。页面内再怎么刷都拿不到新值，
+                    // 所以"重新检测"必须把进程换掉、让它重新绑一次——等价于用户手动强行停止再打开。
+                    android.widget.Toast.makeText(
+                        ctx, "正在重启以读取最新配置…", android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    Thread {
+                        val out = runCatching {
+                            RootExec.su(
+                                "(sleep 1; am start -n com.hyperflowplus/com.hyperflowplus.MainActivity --activity-clear-task) " +
+                                    ">/dev/null 2>&1 & echo launched"
+                            )
+                        }.getOrNull()
+                        if (out != null && out.contains("launched")) {
+                            Thread.sleep(250)
+                            android.os.Process.killProcess(android.os.Process.myPid())
+                        } else {
+                            Handler(Looper.getMainLooper()).post {
+                                checking = false
+                                android.widget.Toast.makeText(
+                                    ctx, "重载需要 Root 权限", android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }.start()
                     }
                 },
                 size = 40.dp
@@ -438,6 +459,17 @@ fun EnvCheckScreen(
             }
 
         }
+        if (featureStates.isNotEmpty()) {
+            item(key = "featHint") {
+                Text(
+                    "用不到的项可以在「功能」页关掉，关掉后不再检测，也不影响其他功能。",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+            }
+        }
+
         item(key = "tail") {
             Text(
                 "作用域就是 LSPosed 里的授权，没勾的包模块碰不到。",
@@ -470,7 +502,7 @@ private fun SummaryCard(
         noFeature -> "环境正常。功能要你去设置里打开，开了才会出现在这里"
         ready == total -> "开着的功能都可用"
         ready == 0 -> "开着的功能现在都用不了"
-        else -> "还有 ${total - ready} 项缺东西"
+        else -> "还有 ${total - ready} 项依赖未满足"
     }
     Card(modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
@@ -595,13 +627,15 @@ private fun FeatureRow(
             )
             Text(
                 when {
-                    serviceOff -> "服务被停用"
-                    notInstalled -> "没找到依赖应用"
-                    ok -> "可用"
-                    else -> "缺作用域"
+                    serviceOff -> "服务已停用"
+                    notInstalled -> "依赖未安装"
+                    ok -> "已生效"
+                    else -> "缺${feature.needLabel}作用域"
                 },
                 style = MiuixTheme.textStyles.body2,
-                color = dotColor
+                color = dotColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         // 正常的不占第二行；只有出问题才解释原因和后果
@@ -609,10 +643,10 @@ private fun FeatureRow(
             Spacer(Modifier.height(5.dp))
             Text(
                 when {
-                    serviceOff -> "「${feature.needLabel}」在系统设置里被停用了，勾作用域也不会生效"
+                    serviceOff -> "「${feature.needLabel}」已被系统停用，勾选作用域也不会生效"
                     // 包名在部分机型上本来就不一样，勾作用域也救不回来，所以只说事实、不给胶囊
-                    notInstalled -> "系统里没找到「${feature.needLabel}」，这项现在不会生效"
-                    else -> "缺「${feature.needLabel}」作用域，现在${feature.whenMissing}"
+                    notInstalled -> "系统内未检测到「${feature.needLabel}」，该功能不会生效"
+                    else -> "需要「${feature.needLabel}」作用域；未勾选时${feature.whenMissing}"
                 },
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
