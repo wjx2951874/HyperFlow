@@ -41,6 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -108,34 +112,39 @@ private const val STEP_TERMS = 1
 private val FEATURES = listOf(
     Feat(
         art = FeatArt.LOCK,
-        title = "亮屏也能流转",
-        subtitle = "手机正亮着屏，来电照样转到另一边",
-        body = "以前只有锁屏时来电才会流转，解锁状态下另一台设备接不到。现在亮屏也流转，" +
-                "平板那边能直接接起来。",
+        title = "解锁状态下也能转",
+        subtitle = "锁着屏会转，解锁之后照样转",
+        body = "以前只有锁屏时通知、来电才转得过去，手机一解锁就断了。" +
+                "打开这个开关，解锁状态下继续转：手机这边不响，另一台手机或平板那边能收到来电和通知。",
         where = "「功能」→ 通知流转 → 解锁时流转",
     ),
     Feat(
         art = FeatArt.CLONE,
-        title = "双开只开分身",
-        subtitle = "点分身的通知，不会把主应用一块拽起来",
-        body = "在另一台设备上点双开应用的通知，只拉起分身；主应用不会跟着被拉到前台，也不会盖在上面。",
+        title = "分身通知，直接落到分身",
+        subtitle = "另一台设备点开，不会先闪一下主应用",
+        body = "999 空间的微信、QQ 分身通知能单独转过去，标题带【双开】前缀，前缀可自己改。" +
+                "以前点开会先把主应用拉起来再切过去，两个微信一起被控住；" +
+                "现在直接进分身，主应用不会被顺带拉起。",
         where = "「功能」→ 通知流转 → 应用双开流转",
     ),
     Feat(
         art = FeatArt.STRAIGHT,
-        title = "远控不用输密码",
-        subtitle = "平板或电脑上的妙享桌面，锁屏直接过",
-        body = "用妙享桌面操控这台手机时，验证这一步由模块自己完成，不用每次手打锁屏密码。" +
-                "密码只存在本机。",
-        where = "「功能」→ 设备协同 → 妙享直通",
+        title = "远控连接不用手输密码",
+        subtitle = "妙享桌面连过来要验证时，模块替你填",
+        body = "平板、电脑上的妙享桌面连这台手机，会要求验证锁屏密码。模块把凭证填进去，" +
+                "走系统真实校验，通过之后授权框自己关掉。凭证多数情况是自动从系统读到的，" +
+                "读不到才去「锁屏密码预设置」输一遍（PIN、混合密码、图案都行）；" +
+                "AES 加密存本机，关掉直通就清除。",
+        where = "「功能」→ 设备协同 → 妙享直通（开启后才出现「锁屏密码预设置」）",
     ),
     Feat(
         art = FeatArt.SMS,
-        title = "流转短信留底",
-        subtitle = "另一台设备收到的短信，这边也存一份",
-        body = "流转过来的短信会归档到「消息」页，翻得到、也搜得到；" +
-                "想让系统短信里也有，把「写入系统短信」一并打开就行。",
-        where = "「功能」→ 短信持久化 → App 内消息",
+        title = "流转短信存进消息页",
+        subtitle = "另一台设备收到的短信，这台也留一份",
+        body = "流转过来的短信会存进「消息」页，能排序、能搜、能删。" +
+                "想让系统短信里也有，把「写入系统短信」一起打开——" +
+                "但另一台设备没装本模块时，部分短信写进去不显示，所以更稳的是「App 内消息」。",
+        where = "「功能」→ 短信持久化 → App 内消息 / 写入系统短信",
     ),
 )
 
@@ -1000,6 +1009,10 @@ private fun rememberAppIcon(): ImageBitmap? {
 /** 四个功能的示意图类型：都是按本应用真实界面元素画的矢量片段 */
 private enum class FeatArt { LOCK, CLONE, STRAIGHT, SMS }
 
+private const val PKG_WECHAT = "com.tencent.mm"
+private const val PKG_QQ = "com.tencent.mobileqq"
+private const val PKG_MMS = "com.android.mms"
+
 private data class Feat(
     val art: FeatArt,
     val title: String,
@@ -1060,152 +1073,341 @@ private fun FeaturePage(f: Feat) {
 }
 
 /**
- * 示意图舞台：固定 196dp 高，里面按功能摆真实界面的迷你片段。
- * 所有元素取主题色，深浅色与 AMOLED 纯黑下都成立，不做位图、不用外部素材。
+ * 示意图：只画「打开这个功能之后」的样子，一帧讲清结果。
+ *
+ * 图标取本机装着的微信/QQ 真图标（清单里已声明可查询这两个包），
+ * 没装或读不到才退回色块 + 首字，不内置素材、也不用网图。
  */
 @Composable
 private fun FeatStage(kind: FeatArt) {
-    Box(
-        modifier = Modifier.fillMaxWidth().height(196.dp),
-        contentAlignment = Alignment.Center,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f))
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            when (kind) {
-                FeatArt.LOCK -> {
-                    CallSlice(dim = true)
-                    ArtLink()
-                    CallSlice(dim = false, tag = "已转到平板")
+        BandLabel("打开之后")
+        Spacer(Modifier.height(10.dp))
+        AfterArt(kind)
+    }
+}
+
+@Composable
+private fun BandLabel(text: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .width(2.5.dp)
+                .height(11.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MiuixTheme.colorScheme.primary)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun AfterArt(kind: FeatArt) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        when (kind) {
+            FeatArt.LOCK -> {
+                DeviceChip("手机 · 已解锁", "此机不响铃", dim = false)
+                VLink(ok = true, note = "转过去")
+                VoipCallCard()
+                Spacer(Modifier.height(7.dp))
+                AppNoticeCard(PKG_WECHAT, "微信", "李雷", "在吗？今晚的作业发我一份", null)
+            }
+            FeatArt.CLONE -> {
+                AppNoticeCard(PKG_WECHAT, "微信", "【双开】李雷", "在吗？今晚的作业发我一份", null)
+                VLink(ok = true, note = "直接进分身")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MiniAppCard("主应用 · 未唤起", dim = true)
+                    MiniAppCard("分身 · 已打开", dim = false, badge = "双开")
                 }
-                FeatArt.CLONE -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MiniAppCard(title = "微信", sub = "主应用", dim = true)
-                    MiniAppCard(title = "微信", sub = "分身 · 只开这一个", dim = false, badge = "双开")
-                }
-                FeatArt.STRAIGHT -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        "锁屏密码",
-                        fontSize = 11.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    PinDots()
-                    Text(
-                        "已自动填入",
-                        fontSize = 10.sp,
-                        color = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-                FeatArt.SMS -> {
-                    NoticeSlice()
-                    ArtLink()
-                    BubbleSlice()
-                }
+            }
+            FeatArt.STRAIGHT -> AuthBox()
+            FeatArt.SMS -> {
+                AppNoticeCard(PKG_MMS, "信息", "【中国移动】流量已用 80%", "来自平板 · 刚刚", "来自平板")
+                VLink(ok = true, note = "存进消息页")
+                SmsThread()
             }
         }
     }
 }
 
-/** 来电卡片：dim = 锁屏那张（淡），另一台设备那张带"已转到平板"角标 */
+/** 一台设备的标识条：淡的那个表示"这边什么也没发生" */
 @Composable
-private fun CallSlice(dim: Boolean, tag: String? = null) {
-    val a = if (dim) 0.4f else 1f
+private fun DeviceChip(name: String, sub: String, dim: Boolean) {
+    val a = if (dim) 0.45f else 1f
     Row(
         modifier = Modifier
-            .width(270.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = if (dim) 0.45f else 1f))
+            .widthIn(max = 282.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                MiuixTheme.colorScheme.surface.copy(alpha = if (dim) 0.45f else 1f)
+            )
             .border(
                 1.dp,
-                MiuixTheme.colorScheme.outline.copy(alpha = if (dim) 0.5f else 1f),
-                RoundedCornerShape(18.dp),
+                MiuixTheme.colorScheme.outline.copy(alpha = if (dim) 0.35f else 0.7f),
+                RoundedCornerShape(14.dp),
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (dim) 0.10f else 0.18f))
+        )
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(
+                name,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = a),
+            )
+            Text(
+                sub,
+                fontSize = 10.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = a),
+            )
+        }
+    }
+}
+
+/**
+ * 上下两段之间的连接：ok=true 是实线箭头（真过去了），false 是虚线 + 叉（没过去）。
+ * 用 drawBehind 画，不引 Compose 的 Canvas —— 这个文件里 Canvas 这个名字已经被 android.graphics 占着。
+ */
+@Composable
+private fun VLink(ok: Boolean, note: String) {
+    val color = if (ok) MiuixTheme.colorScheme.primary
+    else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .width(14.dp)
+                .height(24.dp)
+                .drawBehind {
+                    val cx = size.width / 2f
+                    val endY = size.height - 5.dp.toPx()
+                    drawLine(
+                        color = color,
+                        start = Offset(cx, 0f),
+                        end = Offset(cx, endY),
+                        strokeWidth = 1.6.dp.toPx(),
+                        pathEffect = if (ok) null else PathEffect.dashPathEffect(
+                            floatArrayOf(4.dp.toPx(), 3.dp.toPx())
+                        ),
+                    )
+                    if (ok) {
+                        val w = 4.dp.toPx()
+                        val path = Path().apply {
+                            moveTo(cx - w, endY)
+                            lineTo(cx + w, endY)
+                            lineTo(cx, size.height)
+                            close()
+                        }
+                        drawPath(path, color)
+                    } else {
+                        val s = 3.6.dp.toPx()
+                        val y = size.height - s
+                        drawLine(color, Offset(cx - s, y - s), Offset(cx + s, y + s), 1.6.dp.toPx())
+                        drawLine(color, Offset(cx + s, y - s), Offset(cx - s, y + s), 1.6.dp.toPx())
+                    }
+                }
+        )
+        Text(
+            text = note,
+            fontSize = 9.5.sp,
+            color = color,
+            modifier = Modifier.padding(top = 1.dp),
+        )
+    }
+}
+
+/** 另一台设备收到的 VoIP 来电（来电流转走的就是这个形态，不是原生电话响铃） */
+@Composable
+private fun VoipCallCard() {
+    Row(
+        modifier = Modifier
+            .widthIn(max = 282.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MiuixTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                MiuixTheme.colorScheme.primary.copy(alpha = 0.35f),
+                RoundedCornerShape(16.dp),
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(30.dp)
+            Modifier
+                .size(28.dp)
                 .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
-            Text("王", fontSize = 12.sp, color = MiuixTheme.colorScheme.primary)
+            Text("王", fontSize = 11.5.sp, color = MiuixTheme.colorScheme.primary)
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 "王小明",
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = a),
+                color = MiuixTheme.colorScheme.onSurface,
             )
             Text(
-                "来电 · 138****6621",
-                fontSize = 10.5.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = a),
+                "VoIP 来电 · 138****6621",
+                fontSize = 10.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
-        if (tag != null) {
-            Text(
-                tag,
-                fontSize = 9.5.sp,
-                color = MiuixTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
+        Box(Modifier.size(22.dp).clip(CircleShape).background(MiuixTheme.colorScheme.error.copy(alpha = 0.85f)))
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.size(22.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary))
+    }
+}
+
+/** 一条系统通知（微信 / QQ / 短信都走这个），左上角是这台机器上真实的 App 图标 */
+@Composable
+private fun AppNoticeCard(
+    pkg: String,
+    app: String,
+    title: String,
+    body: String,
+    badge: String?,
+) {
+    Row(
+        modifier = Modifier
+            .widthIn(max = 282.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MiuixTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                MiuixTheme.colorScheme.outline.copy(alpha = 0.55f),
+                RoundedCornerShape(16.dp),
             )
-        } else {
-            Box(Modifier.size(24.dp).clip(CircleShape).background(MiuixTheme.colorScheme.error.copy(alpha = 0.85f)))
-            Spacer(Modifier.width(6.dp))
-            Box(Modifier.size(24.dp).clip(CircleShape).background(MiuixTheme.colorScheme.primary))
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        AppIcon(pkg, app)
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    app,
+                    fontSize = 10.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                if (badge != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        badge,
+                        fontSize = 9.sp,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 5.dp, vertical = 1.5.dp),
+                    )
+                }
+            }
+            Text(
+                title,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            Text(
+                body,
+                fontSize = 10.5.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 1.dp),
+            )
         }
     }
 }
 
-/** 两段之间的竖直连接线（表示"这一条传到了那边"） */
+/** 本机上装着的那个 App 的真实图标；没装或读不到就退回色块 + 首字 */
 @Composable
-private fun ArtLink() {
-    Box(
-        Modifier
-            .width(1.5.dp)
-            .height(12.dp)
-            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.8f))
-    )
+private fun AppIcon(pkg: String, name: String) {
+    val bmp = rememberPkgIcon(pkg)
+    if (bmp != null) {
+        Image(
+            bitmap = bmp,
+            contentDescription = null,
+            modifier = Modifier
+                .size(24.dp)
+                .clip(RoundedCornerShape(7.dp)),
+        )
+    } else {
+        Box(
+            Modifier
+                .size(24.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(name.take(1), fontSize = 11.sp, color = MiuixTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun rememberPkgIcon(pkg: String): ImageBitmap? {
+    val ctx = LocalContext.current
+    return remember(pkg) {
+        runCatching {
+            val drawable = ctx.packageManager.getApplicationIcon(pkg)
+            val px = 96
+            val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, px, px)
+            drawable.draw(canvas)
+            bitmap.asImageBitmap()
+        }.getOrNull()
+    }
 }
 
 /** 应用小卡：主应用淡、分身亮，分身右上角带"双开" */
 @Composable
-private fun MiniAppCard(title: String, sub: String, dim: Boolean, badge: String? = null) {
+private fun MiniAppCard(sub: String, dim: Boolean, badge: String? = null) {
     val a = if (dim) 0.4f else 1f
     Column(
         modifier = Modifier
-            .width(120.dp)
+            .width(126.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = if (dim) 0.45f else 1f))
+            .background(
+                MiuixTheme.colorScheme.surface.copy(alpha = if (dim) 0.45f else 1f)
+            )
             .border(
                 1.dp,
-                MiuixTheme.colorScheme.outline.copy(alpha = if (dim) 0.5f else 1f),
+                MiuixTheme.colorScheme.outline.copy(alpha = if (dim) 0.35f else 0.7f),
                 RoundedCornerShape(16.dp),
             )
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 11.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.18f))
-            )
+            AppIcon(PKG_WECHAT, "微信")
             if (badge != null) {
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -1215,94 +1417,121 @@ private fun MiniAppCard(title: String, sub: String, dim: Boolean, badge: String?
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                        .padding(horizontal = 5.dp, vertical = 1.5.dp),
                 )
             }
         }
         Text(
-            title,
-            fontSize = 13.sp,
+            "微信",
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = MiuixTheme.colorScheme.onSurface.copy(alpha = a),
         )
         Text(
             sub,
-            fontSize = 10.5.sp,
+            fontSize = 10.sp,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = a),
         )
     }
 }
 
-/** 密码点阵：前四位填上，表示已经自动补好了 */
+/**
+ * 妙享桌面连过来时弹的那个验证框（小米互联自己做的那一层，不是系统锁屏）。
+ * 原生要手动输；开启之后模块把凭证填进去、走系统真实校验，通过就自动关掉。
+ */
 @Composable
-private fun PinDots() {
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        repeat(3) { r ->
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                repeat(3) { c ->
-                    val filled = r * 3 + c < 4
-                    Box(
-                        Modifier
-                            .size(15.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (filled) MiuixTheme.colorScheme.primary
-                                else MiuixTheme.colorScheme.outline.copy(alpha = 0.55f)
-                            )
-                    )
-                }
+private fun AuthBox() {
+    val ok = true
+    Column(
+        modifier = Modifier
+            .widthIn(max = 282.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MiuixTheme.colorScheme.surface)
+            .border(
+                1.dp,
+                MiuixTheme.colorScheme.outline.copy(alpha = if (ok) 0.7f else 0.45f),
+                RoundedCornerShape(16.dp),
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Text(
+            "验证锁屏密码",
+            fontSize = 12.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(4) {
+                Box(
+                    Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (ok) MiuixTheme.colorScheme.primary
+                            else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                        )
+                )
+            }
+            if (!ok) {
+                Box(
+                    Modifier
+                        .width(1.5.dp)
+                        .height(13.dp)
+                        .background(MiuixTheme.colorScheme.primary)
+                )
             }
         }
-    }
-}
-
-/** 系统通知样式的一条短消息 */
-@Composable
-private fun NoticeSlice() {
-    Row(
-        modifier = Modifier
-            .width(270.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MiuixTheme.colorScheme.surfaceVariant)
-            .border(1.dp, MiuixTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(22.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.18f))
+        Text(
+            text = if (ok) "已自动填入 · 校验通过" else "要手动输入一遍",
+            fontSize = 10.5.sp,
+            color = if (ok) MiuixTheme.colorScheme.primary
+            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text("信息", fontSize = 12.5.sp, color = MiuixTheme.colorScheme.onSurface)
+        if (ok) {
             Text(
-                "另一台设备收到 · 刚刚",
-                fontSize = 10.5.sp,
+                "授权框自动关闭",
+                fontSize = 10.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     }
 }
 
-/** 归档到消息页后的样子：左侧两张接收气泡 */
+/** 归档到消息页后的样子：左侧气泡 + 时间 */
 @Composable
-private fun BubbleSlice() {
+private fun SmsThread() {
     Column(
-        modifier = Modifier.width(270.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+        modifier = Modifier.widthIn(max = 282.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        listOf("【中国移动】您本月流量已用 80%", "【工商银行】尾号 6621 入账 500.00").forEach { t ->
-            Text(
-                t,
-                fontSize = 11.sp,
-                color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MiuixTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-            )
+        listOf(
+            "【中国移动】您本月流量已用 80%" to "13:09",
+            "【工商银行】尾号 6621 入账 500.00" to "13:12",
+        ).forEach { (text, time) ->
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text,
+                    fontSize = 10.5.sp,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MiuixTheme.colorScheme.surface)
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                )
+                Text(
+                    time,
+                    fontSize = 9.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
     }
 }
