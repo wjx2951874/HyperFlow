@@ -12,6 +12,7 @@ import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.glass.glassPanel
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
@@ -300,13 +301,14 @@ fun HfBubbleMenu(
             modifier = Modifier
                 .offset { IntOffset((xPx - base.x).toInt(), (yPx - base.y).toInt()) }
                 .width(menuW)
-                .glassPanel(
-                    backdrop = LocalGlassBackdrop.current,
-                    shape = GlassShape(20.dp),
-                    shadow = GlassShadows.Regular,
-                    fallback = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.94f))
+                // beta22：不用 glassPanel —— 这条自绘玻璃在真机上闪退（环境检测页、两处长按一起崩）。
+                // 退回浅色浮层 + 细描边，观感对齐系统短信长按菜单，稳定优先。
+                .clip(RoundedCornerShape(20.dp))
+                .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.97f))
+                .border(
+                    width = 0.5.dp,
+                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                    shape = RoundedCornerShape(20.dp)
                 )
                 .padding(vertical = padV)
         ) {

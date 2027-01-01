@@ -26,3 +26,10 @@
 
 # ===== libxposed api 为 compileOnly（运行时框架提供），仅抑制警告 =====
 -dontwarn io.github.libxposed.**
+
+# ===== miuix 玻璃材质（beta22）=====
+# glassPanel/Modifier.glass 会走 RuntimeShader + GraphicsLayer 采样，
+# 材质与 backdrop 里的单例（GlassShadows.Regular 等）一旦被 R8 剪成"只剩调用点常量"，
+# 真机就会在绘制首帧找不到类。这两个包整体 keep，代价只是几百 KB。
+-keep class top.yukonga.miuix.kmp.material.** { *; }
+-keep class top.yukonga.miuix.kmp.blur.** { *; }

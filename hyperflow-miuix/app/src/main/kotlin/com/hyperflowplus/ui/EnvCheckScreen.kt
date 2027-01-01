@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,16 +44,11 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.material.GlassShape
-import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val OkGreen = Color(0xFF34C759)
@@ -93,10 +89,12 @@ fun EnvCheckScreen(
     val state = com.hyperflowplus.HFState
     val fw = ModuleFrameworkState.snapshot.value
 
-    val topBarScrollBehavior = MiuixScrollBehavior()
-    val pageBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+    val topBarScrollBehavior = remember { MiuixScrollBehavior() }
+    // beta22：backdrop 一律取页面级 LocalGlassBackdrop（MainActivity 在 Scaffold 外层提供），
+    // 不再自己 rememberLayerBackdrop + layerBackdrop 手搓 —— 那条自绘玻璃路径在真机上闪退。
+    val pageBackdrop = LocalGlassBackdrop.current
     val pageScroll = rememberScrollState()
-    val isScrolled = pageScroll.canScrollBackward
+    val isScrolled by remember { derivedStateOf { pageScroll.canScrollBackward } }
 
     var rootOk by remember { mutableStateOf<Boolean?>(null) }
     var ksuVer by remember { mutableStateOf("none") }
@@ -271,7 +269,6 @@ fun EnvCheckScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(pageBackdrop)
                     .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
                     .verticalScroll(pageScroll)
                     .padding(inner)
@@ -351,38 +348,39 @@ fun EnvCheckScreen(
                 )
             }
 
-            // 底部玻璃操作栏：采样页面内容，不是实色块
-            Row(
+            // beta22：底部操作栏改用官方 Card。
+            // beta21 这里用 layerBackdrop + glassPanel 手搓玻璃，真机一进页就闪退，
+            // 连同下面 HfBubbleMenu 一起退回库内标准组件，先把崩溃止住。
+            Card(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 20.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .glassPanel(
-                        backdrop = pageBackdrop,
-                        shape = GlassShape(26.dp),
-                        shadow = GlassShadows.Regular
-                    )
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TextButton(
-                    text = "重新检测",
-                    onClick = { detected = !detected },
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = {
-                        Thread { runCatching { RootExec.su(fixLspScript()) } }.start()
-                        android.widget.Toast.makeText(
-                            ctx, "已写入 LSPosed 配置，重启手机后生效", android.widget.Toast.LENGTH_LONG
-                        ).show()
-                    },
-                    modifier = Modifier.weight(1.4f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("勾选推荐作用域")
+                    TextButton(
+                        text = "重新检测",
+                        onClick = { detected = !detected },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            Thread { runCatching { RootExec.su(fixLspScript()) } }.start()
+                            android.widget.Toast.makeText(
+                                ctx, "已写入 LSPosed 配置，重启手机后生效", android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        },
+                        modifier = Modifier.weight(1.4f)
+                    ) {
+                        Text("勾选推荐作用域")
+                    }
                 }
             }
         }

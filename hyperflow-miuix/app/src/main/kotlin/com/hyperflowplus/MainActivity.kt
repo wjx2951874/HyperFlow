@@ -283,7 +283,7 @@ fun HyperFlowApp() {
             if (crashLog != null) {
                 Toast.makeText(
                     ctx,
-                    "上次 HyperFlow 异常退出（日志已保存）：" + crashLog!!.take(80),
+                    "上次异常退出，堆栈已复制到剪贴板，直接粘贴发给开发者即可",
                     Toast.LENGTH_LONG
                 ).show()
                 crashLog = null
@@ -972,14 +972,27 @@ private fun CustomTopBar(
     }
 }
 
-/** 读取并清空上次闪退日志（无则 null） */
+/** 读取上次闪退日志（无则 null）
+ *
+ * beta22：不再"读完就删、只留 1000 字" —— 那样截到的是半句，等于没日志。
+ * 现在：
+ *  1) 文件保留不删，事后还能取（/data/data/com.hyperflowplus/files/hf_crash.log）；
+ *  2) 完整堆栈自动塞进剪贴板，用户崩了直接粘贴发给开发者；
+ *  3) 调用方只拿摘要做 Toast。
+ */
 private fun readCrashLog(ctx: android.content.Context): String? {
     return runCatching {
         val f = java.io.File(ctx.filesDir, "hf_crash.log")
         if (!f.exists() || f.length() == 0L) return null
         val log = f.readText()
-        f.delete()
-        log.take(1000)
+        runCatching {
+            val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            cm.setPrimaryClip(
+                android.content.ClipData.newPlainText("HyperFlow crash", log.take(6000))
+            )
+        }
+        log.take(600)
     }.getOrNull()
 }
 
