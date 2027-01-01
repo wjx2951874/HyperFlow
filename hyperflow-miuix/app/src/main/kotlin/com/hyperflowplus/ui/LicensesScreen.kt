@@ -1,23 +1,15 @@
 package com.hyperflowplus.ui
 
-import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -25,27 +17,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 开源库条目 */
 private data class Lib(
     val name: String,
-    val version: String,
     val author: String,
     val license: String,
     val url: String,
-    val licenseText: String
+    val desc: String,
+    val licenseText: String,
 )
 
 // Apache License 2.0 节选（完整文本见官网）
@@ -95,115 +85,150 @@ When you convey a copy of a covered work, you must also convey, for each covered
 完整条款见 https://www.gnu.org/licenses/gpl-3.0.txt
 """.trimIndent()
 
+/**
+ * 只列仓库，不标版本 —— 之前每行还挂着"内置""—"这种没意义的版本号，
+ * 用户说"有些内置啥玩意儿，这些去掉"，现在全删了，一行只有 名称 + 作者·许可证。
+ */
 private val LIBS = listOf(
-    Lib("Miuix", "0.9.4", "compose-miuix-ui", "Apache License 2.0",
-        "https://github.com/compose-miuix-ui/miuix", APACHE2),
-    Lib("KernelSU", "—", "tiann", "GPL-3.0",
-        "https://github.com/tiann/KernelSU", GPL3),
-    Lib("LSPosed", "—", "LSPosed", "GPL-3.0",
-        "https://github.com/LSPosed/LSPosed", GPL3),
-    Lib("libxposed-api", "内置", "LSPosed", "GPL-3.0",
-        "https://github.com/LSPosed/LSPosed", GPL3),
-    Lib("AndroidX / Jetpack Compose", "—", "The Android Open Source Project", "Apache License 2.0",
-        "https://developer.android.com/jetpack", APACHE2)
+    Lib(
+        name = "Miuix",
+        author = "compose-miuix-ui",
+        license = "Apache-2.0",
+        url = "https://github.com/compose-miuix-ui/miuix",
+        desc = "整套界面组件的来源：顶栏、卡片、按钮、下拉、偏好行都是它。",
+        licenseText = APACHE2,
+    ),
+    Lib(
+        name = "KernelSU",
+        author = "tiann",
+        license = "GPL-3.0",
+        url = "https://github.com/tiann/KernelSU",
+        desc = "界面结构照着它的 AboutMiuix 写：大标题进度、顶栏渐显、二级清单页。",
+        licenseText = GPL3,
+    ),
+    Lib(
+        name = "LSPosed",
+        author = "LSPosed",
+        license = "GPL-3.0",
+        url = "https://github.com/LSPosed/LSPosed",
+        desc = "模块被注入到系统里的前提，作用域配置也从它上报的快照读。",
+        licenseText = GPL3,
+    ),
+    Lib(
+        name = "libxposed-api",
+        author = "LSPosed",
+        license = "GPL-3.0",
+        url = "https://github.com/LSPosed/LSPosed",
+        desc = "模块与框架通信用的接口，模块是否被启用靠它判断。",
+        licenseText = GPL3,
+    ),
+    Lib(
+        name = "AndroidX / Jetpack Compose",
+        author = "The Android Open Source Project",
+        license = "Apache-2.0",
+        url = "https://developer.android.com/jetpack",
+        desc = "界面框架本身，Miuix 也是搭在它上面的。",
+        licenseText = APACHE2,
+    ),
 )
 
-/** 开放源代码许可页（AboutLibraries 样式：每库一卡，点开弹窗看许可全文 + 访问主页） */
+/**
+ * 开放源代码许可页。
+ *
+ * beta31：整页按用户要求重排 ——
+ *  - 不再一库一张卡（"卡片也不好看"），改成一张卡里一行一个仓库；
+ *  - 行用官方 `ArrowPreference`，右边自带箭头，一看就知道能点进去；
+ *  - 版本字段全删（"有些内置啥玩意儿"），只留 名称 + 作者 · 许可证；
+ *  - 标题从"开放源代码许可"缩短成"开源许可"（大标题太长会挤成两行）。
+ * 点行弹详情：用途说明 + 许可节选 + 「访问主页」。
+ */
 @Composable
 fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf<Lib?>(null) }
 
-    // beta24：外壳换成 KsuPage（KSU AboutMiuix 结构），大标题/顶栏渐显/色带全交给骨架
     KsuPage(
-        title = "开放源代码许可",
+        title = "开源许可",
         onBack = onBack,
         modifier = modifier,
-        subtitle = "HyperFlow 用到的开源项目及其许可证",
+        largeTitle = "开源许可",
+        subtitle = "HyperFlow 站在这些项目上，谢谢它们的作者",
     ) {
-        items(LIBS.size) { index ->
-            val lib = LIBS[index]
+        item(key = "group") { SmallTitle("用到的仓库") }
+        item(key = "list") {
             Card(
-                modifier = Modifier
+                Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .clickable { selected = lib }
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            lib.name,
-                            style = MiuixTheme.textStyles.body2,
-                            fontWeight = FontWeight.Medium,
-                            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.9f),
-                            modifier = Modifier.weight(1f)
+                Column {
+                    LIBS.forEach { lib ->
+                        ArrowPreference(
+                            title = lib.name,
+                            summary = "${lib.author} · ${lib.license}",
+                            onClick = { selected = lib }
                         )
-                        if (lib.version.isNotEmpty() && lib.version != "—") {
-                            Text(
-                                lib.version,
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
-                            )
-                        }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        lib.author,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        lib.license,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.primary.copy(alpha = 0.9f)
-                    )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+        }
+        item(key = "tail") {
+            Text(
+                "点任意一个可以看它在本项目里负责什么，也能直接打开仓库。",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            )
         }
     }
 
-    // 许可弹窗（覆盖层方案）：许可全文可滚动 + 左白"访问主页"/右蓝"关闭"
+    // 详情弹窗：这是干什么的 + 许可证 + 访问主页
     selected?.let { lib ->
         HyperDialog(
             show = true,
             title = lib.name,
-            summary = "许可证：${lib.license}",
-            
+            summary = "${lib.author} · ${lib.license}",
             onDismiss = { selected = null }
         ) {
+            Text(
+                lib.desc,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+            )
+            Spacer(Modifier.height(14.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 480.dp)
+                    .heightIn(max = 220.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
                     lib.licenseText,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.8f)
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                 )
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth()) {
                 Button(
-                    onClick = {
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lib.url))) }
-                        selected = null
-                    },
+                    onClick = { selected = null },
                     colors = ButtonDefaults.buttonColors(),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("访问主页")
+                    Text("关闭")
                 }
                 Spacer(Modifier.width(20.dp))
                 Button(
-                    onClick = { selected = null },
+                    onClick = {
+                        runCatching {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lib.url)))
+                        }
+                        selected = null
+                    },
                     colors = ButtonDefaults.buttonColorsPrimary(),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("关闭")
+                    Text("访问主页")
                 }
             }
         }
