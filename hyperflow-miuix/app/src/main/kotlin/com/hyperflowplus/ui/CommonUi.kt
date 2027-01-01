@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,8 +102,14 @@ fun HfGlassMenu(
     }
 }
 /**
- * 长按整行弹出的玻璃菜单：锚点贴在该行顶部、无图标按钮。
- * 用法：外层 Box 里与内容行并列放置即可（菜单会从行的位置展开）。
+ * 长按整行弹出的操作菜单。
+ *
+ * 原先走 `GlassIconDropdownMenu` + 每行一个 popup 锚点，真机上长按直接闪退：
+ * 锚点绑定的是列表行的布局坐标，LazyColumn 复用/滚动时锚点会被反复创建销毁，
+ * 弹层仍持有旧锚点 → 崩。现在改用已验证稳定的官方 [OverlayDialog]（经 HyperDialog
+ * 封装，glassDialogSurface 玻璃表面）承载条目，不依赖任何锚点。
+ *
+ * 签名与调用方保持不变（entries 仍是 DropdownItem 列表）。
  */
 @Composable
 fun HfGlassRowMenu(
@@ -110,23 +118,42 @@ fun HfGlassRowMenu(
     entries: List<DropdownItem>,
     backdrop: Backdrop? = LocalGlassBackdrop.current,
 ) {
-    val anchor = rememberGlassPopupAnchor()
-    Box {
-        // 锚点：占满行宽、高 1dp，菜单即从这一行的上沿展开（官方按窗口余量决定朝上还是朝下）
-        Box(
-            Modifier
+    if (!show) return
+    HyperDialog(
+        show = true,
+        title = null,
+        summary = null,
+        onDismiss = onDismissRequest,
+    ) {
+        Column(
+            modifier = Modifier
                 .fillMaxWidth()
-                .height(1.dp)
-                .glassPopupAnchor(anchor, cornerRadius = 14.dp)
-        )
-        GlassIconDropdownMenu(
-            show = show,
-            onDismissRequest = onDismissRequest,
-            anchor = anchor,
-            anchorContent = { },
-            entries = listOf(DropdownEntry(items = entries)),
-            backdrop = backdrop,
-        )
+                .padding(top = 2.dp)
+        ) {
+            entries.forEach { entry ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = entry.enabled) {
+                            onDismissRequest()
+                            entry.onClick()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = entry.text,
+                        style = MiuixTheme.textStyles.body1,
+                        color = when {
+                            !entry.enabled -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            entry.selected -> MiuixTheme.colorScheme.primary
+                            else -> MiuixTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
