@@ -152,6 +152,19 @@ object DemuActivation {
     private const val KEY_CHECK_NOTE = "last_check_note"
     private const val LOG_LIMIT = 120
 
+    /**
+     * 本机是否"曾经"激活过 —— 取消激活、校验失效之后依然为 true（日志里的 activate 记录还在）。
+     *
+     * 这是"引导里能不能跳过激活"的唯一依据：有记录的人可以从跳过口过去，
+     * 从没激活过的人必须激活，任何路径都不放行。
+     */
+    fun everActivated(context: Context): Boolean {
+        if (isActivated(context)) return true
+        // 老版本可能没写日志，只留了激活时间戳
+        if (!prefs(context).getString(KEY_AT, null).isNullOrBlank()) return true
+        return events(context).any { it.kind == "activate" }
+    }
+
     fun events(context: Context): List<ActivationEvent> {
         val raw = prefs(context).getString(KEY_LOG, null) ?: return emptyList()
         val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
