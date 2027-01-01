@@ -10,6 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -52,24 +55,50 @@ fun HyperDialog(
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
     val backdrop = LocalGlassBackdrop.current
-    OverlayDialog(
-        show = show,
-        title = title,
-        summary = summary,
-        onDismissRequest = onDismiss,
-        surface = glassDialogSurface(backdrop = backdrop),
-    ) {
-        if (titleAction != null) {
+    if (titleAction != null) {
+        // 1.2.0-beta5：官方 OverlayDialog 没有「标题右侧动作」槽位，之前把 titleAction
+        // 塞在 content 首行右对齐，结果它单独占一行、落在标题下方（用户截图里"重新检测"
+        // 位置突兀）。这里标题不再交给官方渲染，改成一行内左中右布局：标题居中、
+        // 动作贴右，两者同一行。文字仍用官方 Text + 主题样式，不是自绘卡片。
+        OverlayDialog(
+            show = show,
+            title = null,
+            summary = summary,
+            onDismissRequest = onDismiss,
+            surface = glassDialogSurface(backdrop = backdrop),
+        ) {
             Box(Modifier.fillMaxWidth()) {
+                if (title != null) {
+                    Text(
+                        text = title,
+                        style = MiuixTheme.textStyles.headline1,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
                 Box(Modifier.align(Alignment.CenterEnd)) { titleAction() }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = content
+            )
         }
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            content = content
-        )
+    } else {
+        OverlayDialog(
+            show = show,
+            title = title,
+            summary = summary,
+            onDismissRequest = onDismiss,
+            surface = glassDialogSurface(backdrop = backdrop),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = content
+            )
+        }
     }
 }
 

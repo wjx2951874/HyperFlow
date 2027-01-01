@@ -268,13 +268,19 @@ echo ==END""") }.getOrNull()
         }.isSuccess
     }
     val needTrust = state.cfg.optBoolean("silent_auth", false) && trustPkgExists
-    val scopeReadyFull = fw.scopeReadyFor(needTrust)
+    // 1.2.0-beta5：LSPosed 的 service.scope 快照可能滞后（绑定瞬间取值 + shell 读取多路径差异），
+    // 出现"用户明明勾了、界面仍说没勾"。注入证据（envScope 来自 system_server/milink 进程 maps
+    // 命中，只有真注入才会命中）是更强的证据，任一成立即视为就绪。
+    val scopeReadyFull = fw.scopeReadyFor(needTrust) || state.envScope
     // 黄灯时明确指出缺哪一项，不再笼统说"推荐作用域未勾选全"
     val missingScopeText = buildList {
         if (fwActive && !fw.systemScoped) add("系统框架")
         if (fwActive && !fw.milinkScoped) add("小米互联服务")
         if (fwActive && needTrust && !fw.trustScoped) add("妙享直通（信任服务）")
     }.joinToString("、").ifEmpty { "读取不到作用域，请点右侧「重新检测」" }
+    // 缺项文案：原来写"还没勾"，但用户可能确实勾了、只是作用域快照没读到或还没重启生效
+    // → 改成中性的"未检测到"，并在弹窗里给出重启提示
+    val missingScopeHint = if (missingScopeText.isNotEmpty()) "未检测到：$missingScopeText" else missingScopeText
     // LSPosed 模块三态：0=未连接（模块被禁用/service 断开）红；
     // 1=已启用但推荐作用域不全 黄；3=启用+作用域全 绿
     val lspModuleState = when {
@@ -520,7 +526,7 @@ echo ==END""") }.getOrNull()
                 bgIcon = Icons.Rounded.ErrorOutline,
                 title = "部分环境未就绪",
                 desc = if (missingScopeText.isNotEmpty() && lspModuleState != 3 && rootEnvOk)
-                    "还没勾：$missingScopeText"
+                    missingScopeHint
                 else "$passed/3 项通过 · 点击查看情况",
                 onClick = { showMore = true }
             )
@@ -569,8 +575,17 @@ echo ==END""") }.getOrNull()
                 ) {
                     Column(Modifier.padding(horizontal = 8.dp)) {
                         EnvItemRow("Root 环境", rootEnvOk, "已授予（KernelSU/Magisk/APatch）" to "未授予 Root 权限", GuideType.ROOT) { solveItem = "Root 环境" to GuideType.ROOT }
-                        EnvItemRow3("LSPosed 模块", lspModuleState, Triple("已启用 + 推荐作用域就绪", "还没勾：$missingScopeText", "未连接 LSPosed（模块未启用）"), GuideType.LSPOSED) { solveItem = "LSPosed 模块" to GuideType.LSPOSED }
+                        EnvItemRow3("LSPosed 模块", lspModuleState, Triple("已启用 + 推荐作用域就绪", missingScopeHint, "未连接 LSPosed（模块未启用）"), GuideType.LSPOSED) { solveItem = "LSPosed 模块" to GuideType.LSPOSED }
                         EnvItemRow("小米互联服务", milinkOk, "服务正常" to "未安装小米互联服务", GuideType.MILINK) { solveItem = "小米互联服务" to GuideType.MILINK }
+                        if (lspModuleState == 1) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "已经勾选过还是这样？「系统框架」和「信任服务」勾选后需要重启手机才会生效，" +
+                                    "重启后再点右上角「重新检测」。",
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                            )
+                        }
                     }
                 }
             }
@@ -798,12 +813,14 @@ private fun EnvItemRow3(
             )
         }
         if (level != 3) {
-            Button(
+            Spacer(Modifier.width(10.dp))
+            // 1.2.0-beta5：原来是灰底胶囊按钮，挤在描述文字右边把它压成三行。
+            // 换成官方轻量文字按钮 + 留出间距，描述列已经 weight(1f) 不会再被顶开。
+            TextButton(
+                text = "去解决",
                 onClick = onSolve,
-                colors = ButtonDefaults.buttonColors()
-            ) {
-                Text("去解决", fontSize = 13.sp)
-            }
+                modifier = Modifier
+            )
         }
     }
 }
