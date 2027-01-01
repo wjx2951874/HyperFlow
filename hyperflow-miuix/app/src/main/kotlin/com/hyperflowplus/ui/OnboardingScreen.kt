@@ -98,11 +98,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  */
 private const val STEP_WELCOME = 0
 private const val STEP_TERMS = 1
-private const val STEP_ACTIVATE = 2
 
-/* 1.2.0-beta55：激活之后插进功能介绍，一个功能一页。
- * 为什么放在激活之后：功能页是"这东西能干嘛"，激活是"能不能用"，
- * 先用不了的东西讲半天没意义；何况激活没过根本进不来主界面。
+/* 1.2.0-beta55：条款之后先讲功能，讲完再激活（用户定的顺序：先看这东西能干嘛，最后才卡激活）。
  * 图不是找的素材、也不是 AI 画的插画 —— 是按本应用真实界面元素
  * （来电卡片、双开角标、密码点阵、通知条 + 气泡）现场画的矢量示意，
  * 跟随深浅色和 AMOLED 纯黑，缩放不糊，不会出现"图里那个界面根本不存在"。 */
@@ -140,8 +137,9 @@ private val FEATURES = listOf(
     ),
 )
 
-private const val STEP_FEAT0 = 3
-private const val STEP_DONE = STEP_FEAT0 + 4
+private const val STEP_FEAT0 = 2
+private const val STEP_ACTIVATE = STEP_FEAT0 + 4   // 功能讲完才到激活
+private const val STEP_DONE = STEP_ACTIVATE + 1
 
 @Composable
 fun OnboardingScreen(state: HFState) {
@@ -202,8 +200,8 @@ fun OnboardingScreen(state: HFState) {
                         DemuActivation.FollowState.FOLLOWING -> {
                             DemuActivation.activate(context, r.name ?: who, r.uid)
                             DemuActivation.event(context, "activation_ok")
-                            // 激活过了先走功能介绍，再收尾
-                            step = STEP_FEAT0
+                            // 激活是最后一关，过了直接收尾
+                            step = STEP_DONE
                         }
                         DemuActivation.FollowState.NOT_FOLLOWING -> {
                             DemuActivation.event(context, "activation_denied")
@@ -216,7 +214,7 @@ fun OnboardingScreen(state: HFState) {
                             DemuActivation.activate(context, who, null)
                             DemuActivation.markPending(context, who)
                             DemuActivation.event(context, "activation_pending")
-                            step = STEP_FEAT0
+                            step = STEP_DONE
                         }
                     }
                 }
@@ -253,6 +251,9 @@ fun OnboardingScreen(state: HFState) {
                         }
                     }
 
+                    /* 功能介绍：一个功能一页，图在上、话在下。讲完再进激活 */
+                    in STEP_FEAT0 until STEP_ACTIVATE -> FeaturePage(FEATURES[step - STEP_FEAT0])
+
                     STEP_ACTIVATE -> ActivationPage(
                         nick = nick,
                         onNick = { nick = it.trimStart().take(24) },
@@ -268,9 +269,6 @@ fun OnboardingScreen(state: HFState) {
                         },
                     )
 
-                    /* 功能介绍：一个功能一页，图在上、话在下 */
-                    in STEP_FEAT0 until STEP_DONE -> FeaturePage(FEATURES[step - STEP_FEAT0])
-
                     else -> CenteredFinish()
                 }
             }
@@ -283,8 +281,8 @@ fun OnboardingScreen(state: HFState) {
                     },
                     primaryText = when {
                         step == STEP_TERMS -> "继续"
+                        step in STEP_FEAT0 until STEP_ACTIVATE -> "下一个"
                         step == STEP_ACTIVATE -> if (busy) "正在校验" else "激活并进入"
-                        step in STEP_FEAT0 until STEP_DONE -> "下一个"
                         else -> "开始使用"
                     },
                     primaryLoading = step == STEP_ACTIVATE && busy,
@@ -293,10 +291,10 @@ fun OnboardingScreen(state: HFState) {
                         when {
                             step == STEP_TERMS -> {
                                 DemuActivation.recordAgreement(context)
-                                step = if (DemuActivation.isActivated(context)) STEP_DONE else STEP_ACTIVATE
+                                step = if (DemuActivation.isActivated(context)) STEP_DONE else STEP_FEAT0
                             }
                             step == STEP_ACTIVATE -> doActivate()
-                            step < STEP_DONE -> step += 1
+                            step < STEP_ACTIVATE -> step += 1
                             else -> finish()
                         }
                     },
