@@ -1,6 +1,8 @@
 package com.hyperflowplus.ui
 
 import android.content.Intent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -422,7 +424,7 @@ private fun ContributorRow(c: Contributor, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         Icon(
-            imageVector = androidx.compose.material.icons.Icons.Filled.KeyboardArrowRight,
+            imageVector = Icons.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f)
         )
