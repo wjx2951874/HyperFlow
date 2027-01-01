@@ -520,6 +520,8 @@ fun HyperFlowApp() {
                                 }
                                 .layerBackdrop(glassBackdrop)   // 始终挂载：设置页玻璃下拉弹层也要采样页面内容
                         ) {
+                            // 弹窗（HyperDialog → 官方 OverlayDialog + glassDialogSurface）据此采样页面
+                            CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
                             if (conversation != null) {
                                 // 会话详情在内容区渲染（底栏保留）；padding 由 Scaffold 提供
                                 ConversationScreen(state, conversation.first, conversation.second, contentMod)
@@ -530,6 +532,7 @@ fun HyperFlowApp() {
                                     2 -> MessagesScreen(state, contentMod)
                                     3 -> SettingsScreen(state, contentMod, backdrop = glassBackdrop)
                                 }
+                            }
                             }
                         }
                         // 悬浮胶囊 overlay：在录制容器之外（不污染录制层）、内容 Box 之内
