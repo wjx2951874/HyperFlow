@@ -79,13 +79,12 @@ fun AgreementScreen(
                 title = "",
                 backdrop = glassBackdrop,
                 progressiveBlur = true,
-                // 1.2.0-beta5：官方文档写明 navigationIcon 必须用 GlassIconButton 包才有玻璃底，
-                // 之前传的是普通 IconButton → 只有一根裸箭头、没有圆底。
-                // 图标也从细线 MiuixIcons.Back 换成 Material 圆角箭头（视觉更接近系统返回键）。
+                // 官方文档写明 navigationIcon 槽必须用 GlassIconButton 包才有玻璃圆底，
+                // 之前传普通 IconButton → 只有一根裸箭头。
                 navigationIcon = {
                     GlassIconButton(onClick = onBack) {
                         top.yukonga.miuix.kmp.basic.Icon(
-                            imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+                            imageVector = top.yukonga.miuix.kmp.icon.MiuixIcons.Back,
                             contentDescription = "返回",
                             modifier = Modifier.size(24.dp)
                         )
