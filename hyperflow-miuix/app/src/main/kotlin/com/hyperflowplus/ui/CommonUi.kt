@@ -137,7 +137,7 @@ fun HfGlassRowMenu(
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(enabled = entry.enabled) {
                             onDismissRequest()
-                            entry.onClick()
+                            entry.onClick?.invoke()
                         }
                         .padding(horizontal = 12.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
