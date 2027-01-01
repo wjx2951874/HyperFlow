@@ -146,13 +146,14 @@ private val LIBS = listOf(
 fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf<Lib?>(null) }
+    var selectedPerson by remember { mutableStateOf<Contributor?>(null) }
 
     KsuPage(
-        title = "开源许可",
+        title = "许可与致谢",
         onBack = onBack,
         modifier = modifier,
-        largeTitle = "开源许可",
-        subtitle = "HyperFlow 站在这些项目上，谢谢它们的作者",
+        largeTitle = "许可与致谢",
+        subtitle = "用到的开源项目，和帮着挑毛病的人",
     ) {
         item(key = "group") { SmallTitle("用到的仓库") }
         item(key = "list") {
@@ -179,6 +180,51 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
             )
+        }
+
+        // 下半部分：贡献名单（和许可同一页 —— 都是"这个 App 站谁肩膀上"，不拆两个入口）
+        item(key = "cTitle") { SmallTitle("贡献名单") }
+        if (CONTRIBUTORS.isEmpty()) {
+            item(key = "cEmpty") {
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "名单还在整理",
+                            style = MiuixTheme.textStyles.title4,
+                            color = MiuixTheme.colorScheme.onBackground
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "很多细节都是被用出来才改的：说不清哪里别扭、点着没反应、该转的地方不转。" +
+                                "有想说的直接来找我，被采纳的会记在这页。",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
+            }
+        } else {
+            item(key = "cList") {
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column {
+                        CONTRIBUTORS.forEach { c ->
+                            ArrowPreference(
+                                title = c.name,
+                                summary = c.handle,
+                                onClick = { selectedPerson = c }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -230,6 +276,35 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 ) {
                     Text("访问主页")
                 }
+            }
+        }
+    }
+
+    // 贡献者详情：做了什么 + 打开主页
+    selectedPerson?.let { c ->
+        HyperDialog(
+            show = true,
+            title = c.name,
+            summary = c.handle,
+            onDismiss = { selectedPerson = null }
+        ) {
+            Text(
+                c.contribution,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                onClick = {
+                    runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(c.url)))
+                    }
+                    selectedPerson = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColorsPrimary()
+            ) {
+                Text("打开主页")
             }
         }
     }
