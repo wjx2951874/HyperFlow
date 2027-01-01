@@ -1,5 +1,8 @@
 package com.hyperflowplus.ui
 
+import top.yukonga.miuix.kmp.material.GlassShadows
+import top.yukonga.miuix.kmp.glass.GlassShape
+import top.yukonga.miuix.kmp.glass.glassPanel
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -266,13 +269,21 @@ fun HfAnchoredMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
+        /* 1.2.0-beta14：卡片改官方 glassPanel 采样页面 backdrop ——
+         * 之前是 surface 实色填充，深色主题下就是一块纯黑，既没有模糊也和背景分不开。
+         * backdrop 为 null（未提供）时自动走 fallback：裁圆角 + 半透明 surface。 */
         val shape = RoundedCornerShape(20.dp)
         Column(
             modifier = Modifier
                 .width(menuW)
-                .shadow(elevation = 16.dp, shape = shape, clip = false)
-                .clip(shape)
-                .background(MiuixTheme.colorScheme.surface)
+                .glassPanel(
+                    backdrop = LocalGlassBackdrop.current,
+                    shape = GlassShape(20.dp),
+                    shadow = GlassShadows.Regular,
+                    fallback = Modifier
+                        .clip(shape)
+                        .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.92f))
+                )
                 .padding(vertical = padV)
         ) {
             entries.forEach { entry ->
@@ -312,10 +323,14 @@ fun HfAnchoredMenu(
  */
 @Composable
 fun MiuixBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    /* 不要显式传 backdrop：GlassTopAppBar 会用 LocalGlassHeaderContext 下发材质与 backdrop，
+     * GlassIconButton 默认 inheritTopBarMaterial = true 就能拿到真实模糊。
+     * 之前传 LocalGlassBackdrop.current 反而覆盖掉继承值——而顶栏不在内容区的
+     * LocalGlassBackdrop provider 作用域内，取到的永远是 null → 圆底是实心的、没有模糊。 */
     GlassIconButton(
         onClick = onClick,
         modifier = modifier,
-        backdrop = LocalGlassBackdrop.current,
+        surfaceAlpha = 0.85f,
     ) {
         /* KSU 二级页同款图标：ChevronBackward 尖角箭头 28dp，套在 40dp 圆形玻璃底里 */
         Icon(
