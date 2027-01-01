@@ -78,7 +78,14 @@ private val CYellow = Color(0xFFFF9F0A)
 private val CRed = Color(0xFFFF3B30)
 
 /** 功能级作用域缺项：哪个功能缺什么、该怎么处理。key 非空表示"关掉这个功能"能解决 */
-data class FeatureGap(val label: String, val reason: String, val action: String, val key: String?)
+data class FeatureGap(
+    val label: String,
+    val reason: String,
+    val action: String,
+    val key: String?,
+    /** 是否影响"环境已就绪"的判定：开了的功能没配好才算阻断，附加能力（来电流转）不算 */
+    val blocking: Boolean = true,
+)
 
 /** 首页：环境检测（红/黄/绿）+ 设备信息 —— 功能开关已移入"流转"页 */
 @Composable
@@ -309,7 +316,14 @@ echo ==END""") }.getOrNull()
             if (state.cfg.optBoolean("clone_transfer", false) && !fw.scoped("com.xiaomi.mirror"))
                 add(FeatureGap("应用双开流转", "缺分身作用域", "在 LSPosed 勾上 com.xiaomi.mirror", null))
             if (!fw.scoped("com.android.incallui"))
-                add(FeatureGap("来电流转", "缺电话作用域", "在 LSPosed 勾上 com.android.incallui", null))
+                add(
+                    FeatureGap(
+                        "来电流转", "缺电话作用域",
+                        "在 LSPosed 勾上 com.android.incallui", null,
+                        // 它没有开关，属于附加能力：缺了只影响"亮屏来电也能转"，不该把整体判成黄
+                        blocking = false,
+                    )
+                )
         }
     }
     // 黄灯时明确指出缺哪一项，不再笼统说"推荐作用域未勾选全"
@@ -323,9 +337,13 @@ echo ==END""") }.getOrNull()
     val missingScopeHint = if (missingScopeText.isNotEmpty()) "未检测到：$missingScopeText" else missingScopeText
     // LSPosed 模块三态：0=未连接（模块被禁用/service 断开）红；
     // 1=已启用但推荐作用域不全 黄；3=启用+作用域全 绿
+    // 修复"里面黄、外面绿"：原来只看基础作用域（互联 + 系统框架），
+    // 妙享直通开着却没勾信任服务时，详情页那行是黄，首页却喊"环境已就绪"。
+    // 现在把"开了的功能缺配置"（featureGaps 里 blocking 的那些）也算进判定。
+    val blockingGaps = featureGaps.filter { it.blocking }
     val lspModuleState = when {
         !fwActive -> 0                                   // 模块被禁用/service 断开 → 未连接
-        scopeReadyFull -> 3                              // 基础作用域 + 功能所需作用域全就绪
+        scopeReadyFull && blockingGaps.isEmpty() -> 3    // 作用域齐 + 开了的功能都配好
         else -> 1                                        // 已启用但作用域不全 → 部分未就绪
     }
     val lspModuleOk = lspModuleState == 3
@@ -358,7 +376,6 @@ echo ==END""") }.getOrNull()
             allOk -> "环境已就绪"
             else -> "部分环境未就绪"
         }
-        val passed = listOf(rootEnvOk, milinkOk, lspModuleOk).count { it }
         // V0.6.15：引导提示统一移入检测详情"去解决"（黄字不再显示在首页）
 
         if (showLspTrouble) {
@@ -425,7 +442,7 @@ echo ==END""") }.getOrNull()
                 iconColor = Color(0xFFD13636),
                 bgIcon = Icons.Rounded.ErrorOutline,
                 title = "未获取到 Root 权限",
-                desc = "0/3 项通过 · 点击查看情况",
+                desc = "点击查看情况",
                 onClick = { nav.push(Route.EnvCheck) }
             )
             if (showRootDetail) {
@@ -502,7 +519,7 @@ echo ==END""") }.getOrNull()
                 iconColor = Color(0xFF36D167),
                 bgIcon = Icons.Rounded.CheckCircleOutline,
                 title = "环境已就绪",
-                desc = "$passed/3 项通过 · 点击查看检测详情",
+                desc = "点击查看检测详情",
                 onClick = { nav.push(Route.EnvCheck) }
             )
             if (showEnvDetail) {
@@ -567,7 +584,7 @@ echo ==END""") }.getOrNull()
                 title = "部分环境未就绪",
                 desc = if (missingScopeText.isNotEmpty() && lspModuleState != 3 && rootEnvOk)
                     missingScopeHint
-                else "$passed/3 项通过 · 点击查看情况",
+                else "点击查看情况",
                 onClick = { nav.push(Route.EnvCheck) }
             )
             // 查看更多弹窗：逐项红标未成功项，右侧"去解决"

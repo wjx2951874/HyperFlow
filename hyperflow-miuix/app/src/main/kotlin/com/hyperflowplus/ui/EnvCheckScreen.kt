@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.hyperflowplus.ModuleFrameworkState
 import com.hyperflowplus.RootExec
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -276,6 +278,21 @@ fun EnvCheckScreen(
                     title = "配置已改，框架还没读到",
                     text = "磁盘上的作用域和框架上报的不一致。重启手机，或在 LSPosed 里重载模块之后才会生效。",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    actionText = "立即生效（会短暂闪屏）",
+                    onAction = {
+                        // 老版本"重新检测"会闪一下，就是这一步：软重启 zygote，让框架重新读作用域配置。
+                        // 不用整机重启，但屏幕会黑一下、所有 App 重新拉起，所以按钮文案要先说清。
+                        Thread {
+                            runCatching { RootExec.su("setprop ctl.restart zygote") }
+                            Handler(Looper.getMainLooper()).post {
+                                android.widget.Toast.makeText(
+                                    ctx,
+                                    "已重载框架，稍等一下重新打开 HyperFlow",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }.start()
+                    },
                 )
             }
         }
@@ -455,7 +472,13 @@ private fun SummaryCard(ready: Int, total: Int, stale: Boolean, modifier: Modifi
 
 /** 提示卡：配置未生效这类必须让人看见的事 */
 @Composable
-private fun NoticeCard(title: String, text: String, modifier: Modifier = Modifier) {
+private fun NoticeCard(
+    title: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     Card(modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -478,6 +501,16 @@ private fun NoticeCard(title: String, text: String, modifier: Modifier = Modifie
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
+            if (actionText != null && onAction != null) {
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = onAction,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColorsPrimary()
+                ) {
+                    Text(actionText)
+                }
+            }
         }
     }
 }
