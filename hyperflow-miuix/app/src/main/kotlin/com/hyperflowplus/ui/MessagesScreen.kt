@@ -79,14 +79,14 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "App 内消息未开启",
+                "还没开启 App 内消息",
                 style = MiuixTheme.textStyles.title1,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 120.dp)
             )
             Text(
-                "流转的短信会在这里按发送人显示",
+                "开启以后，从另一台设备转过来的短信会按发送人排在这里，存下来就不会丢",
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center,
@@ -142,9 +142,9 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("暂无流转消息", style = MiuixTheme.textStyles.body1)
+            Text("还没有转过来的消息", style = MiuixTheme.textStyles.body1)
             Text(
-                "短信/通知流转到本机后在这里归档显示",
+                "另一台手机或平板收到的短信、通知，转过来就会出现在这里",
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
             )
@@ -203,11 +203,12 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         // 删除移到屏幕底部的操作条（和小米一样在下边），不再挤在这一行。
         if (selMode) {
             val allSel = shownConvos.isNotEmpty() && selConvos.size == shownConvos.size
-            item(key = "actionMode") {
+            stickyHeader(key = "actionMode") {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                        .background(MiuixTheme.colorScheme.surface)
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -244,7 +245,7 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         if (localOnly) {
             item(key = "localOnly") {
                 Text(
-                    "小米端暂无可读数据，以下为本地保存的历史记录",
+                    "现在读不到小米那边的实时数据，下面是本机存下来的记录",
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.primary.copy(alpha = 0.9f),
                     modifier = Modifier
@@ -277,7 +278,6 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                 onOpen = {
                     if (selMode) {
                         selConvos = if (selConvos.contains(sender)) selConvos - sender else selConvos + sender
-                        if (selConvos.isEmpty()) selMode = false
                     } else {
                         state.currentConversation = sender to rows
                     }
@@ -538,29 +538,32 @@ private fun ConversationRow(
                     sender,
                     style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.SemiBold,
+                    lineHeight = 21.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
                     fmtTime(latest[0]),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f),
                     maxLines = 1,
                     modifier = Modifier.padding(start = 8.dp)
                 )
             }
             // 行 2：正文预览（灰字，最多一行）+ 条数/本地标记
-            val preview = if (q.isNotEmpty() && latest[2].contains(q, ignoreCase = true))
-                highlightText(latest[2], q, MiuixTheme.colorScheme.primary)
-            else androidx.compose.ui.text.AnnotatedString(latest[2].ifEmpty { "(无正文)" })
+            val flat = latest[2].replace(Regex("\\s+"), " ").trim()
+            val preview = if (q.isNotEmpty() && flat.contains(q, ignoreCase = true))
+                highlightText(flat, q, MiuixTheme.colorScheme.primary)
+            else androidx.compose.ui.text.AnnotatedString(flat.ifEmpty { "（无正文）" })
             Text(
                 preview,
                 style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                lineHeight = 19.sp,
+                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp)
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
         // 右侧：条数（>1 才显示）

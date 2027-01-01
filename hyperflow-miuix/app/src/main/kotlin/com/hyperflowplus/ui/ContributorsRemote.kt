@@ -19,11 +19,21 @@ import java.net.URL
  * 连一次都没成功过时页面显示空态 + 重试，不显示假数据。
  */
 
-/** 一条贡献：在哪个版本、提了什么 */
+/** 一条贡献：在哪个版本、提了什么、什么时候提的、在哪个版本落地 */
 data class Contribution(
     val version: String,
     val text: String,
+    /** 提出/收录时间；不清楚就留空，不编日期 */
+    val date: String = "",
+    /** 这条在哪个版本落地或修好；空 = 还没落地 */
+    val fixedVersion: String = "",
+    val fixedDate: String = "",
+    /** done 已落地 / partial 部分修复 / planned 还没做 */
+    val state: String = "done",
 )
+
+/** 一个平台账号：平台名、副标题（UID/@）、能直接打开的主页 */
+data class Account(val platform: String, val sub: String, val url: String)
 
 /** 一个人：头像、昵称、主页、他的若干条贡献 */
 data class Contributor(
@@ -32,7 +42,19 @@ data class Contributor(
     val avatar: String,
     val url: String,
     val contributions: List<Contribution>,
+    /** 多平台身份：有哪个填哪个，详情页按有的显示 */
+    val coolapk: String = "",
+    val bilibili: String = "",
+    val github: String = "",
 ) {
+    /** 可跳转的平台账号（详情页、「打开主页」都按这个走） */
+    val accounts: List<Account>
+        get() = buildList {
+            if (coolapk.isNotBlank()) add(Account("酷安", "u/$coolapk", "https://www.coolapk.com/u/$coolapk"))
+            if (bilibili.isNotBlank()) add(Account("哔哩哔哩", "UID $bilibili", "https://space.bilibili.com/$bilibili"))
+            if (github.isNotBlank()) add(Account("GitHub", "@$github", "https://github.com/$github"))
+        }
+
     /** 列表里那行摘要用最近一条：v1.2.0-beta34 · 指出删除提示… */
     val latestSummary: String
         get() {
@@ -61,28 +83,60 @@ object ContributorsApi {
             handle = "酷安 UID 29830069",
             avatar = "",
             url = "https://www.coolapk.com/u/29830069",
-            contributions = listOf(Contribution("v1.1.0", "提议并协助重做了主题设置与整体界面")),
+            contributions = listOf(
+                Contribution(
+                    version = "v1.1.0",
+                    text = "提议并协助重做了主题设置与整体界面",
+                    fixedVersion = "v1.1.0",
+                    state = "done",
+                )
+            ),
+            coolapk = "29830069",
         ),
         Contributor(
             name = "巛秀儿",
             handle = "酷安 UID 1307807",
             avatar = "",
             url = "https://www.coolapk.com/u/1307807",
-            contributions = listOf(Contribution("v1.1.0", "提议并协助做了解锁时的来电流转")),
+            contributions = listOf(
+                Contribution(
+                    version = "v1.1.0",
+                    text = "提议并协助做了解锁时的来电流转：支持 VoIP 的设备可直接接听，不支持的自动降级成卡片通知",
+                    fixedVersion = "v1.1.0",
+                    state = "done",
+                )
+            ),
+            coolapk = "1307807",
         ),
         Contributor(
             name = "柴宝柴宝",
             handle = "酷安 UID 2829150",
             avatar = "",
             url = "https://www.coolapk.com/u/2829150",
-            contributions = listOf(Contribution("v1.1.0", "反馈双开通知流转会连带拉起主应用的问题")),
+            contributions = listOf(
+                Contribution(
+                    version = "v1.1.0",
+                    text = "反馈双开通知流转会连带拉起主应用：用其他设备拉分身通知时会同时拉起两个微信、主微信压在上层",
+                    fixedVersion = "v1.1.0",
+                    state = "partial",
+                )
+            ),
+            coolapk = "2829150",
         ),
         Contributor(
             name = "鱼浴于雨",
             handle = "酷安 UID 669124",
             avatar = "",
             url = "https://www.coolapk.com/u/669124",
-            contributions = listOf(Contribution("v1.1.0", "提议支持识别更多 Root 管理器的授权状态")),
+            contributions = listOf(
+                Contribution(
+                    version = "v1.1.0",
+                    text = "提议支持识别更多 Root 管理器的授权状态（KernelSU / Magisk / APatch）",
+                    fixedVersion = "v1.1.0",
+                    state = "done",
+                )
+            ),
+            coolapk = "669124",
         ),
     )
 
@@ -135,19 +189,71 @@ object ContributorsApi {
                 val c = ca.optJSONObject(j) ?: continue
                 val text = c.optString("text").trim()
                 if (text.isEmpty()) continue
-                cs.add(Contribution(c.optString("version").trim(), text))
+                cs.add(
+                    Contribution(
+                        version = c.optString("version").trim(),
+                        text = text,
+                        date = c.optString("date").trim(),
+                        fixedVersion = c.optString("fixedVersion").trim(),
+                        fixedDate = c.optString("fixedDate").trim(),
+                        state = c.optString("state").trim().ifEmpty { "done" },
+                    )
+                )
             }
             out.add(
+                val url = o.optString("url").trim()
                 Contributor(
                     name = name,
                     handle = o.optString("handle").trim(),
                     avatar = o.optString("avatar").trim(),
-                    url = o.optString("url").trim(),
+                    url = url,
                     contributions = cs,
+                    // 远端没写 coolapk 字段时从主页链接里捡 uid，省得两边都填
+                    coolapk = o.optString("coolapk").trim().ifEmpty {
+                        Regex("coolapk\\.com/u/(\\d+)").find(url)?.groupValues?.getOrNull(1) ?: ""
+                    },
+                    bilibili = o.optString("bilibili").trim(),
+                    github = o.optString("github").trim(),
                 )
             )
         }
         return out
+    }
+
+    /**
+     * 头像地址：有直链就用直链，否则按平台拼。
+     *
+     * 酷安的头像是在网页注释里露出来的固定规则：
+     *   https://avatar.coolapk.com/data/029/83/00/69_avatar_big.jpg   （uid = 29830069）
+     * 也就是 uid 左补零到 8 位、每两位一段，首段前面再补一个 0。
+     * 这台服务器被酷安 CDN 拦了（返回 567），但手机网络访问这个域名是通的，
+     * 所以放在客户端算、客户端下，拿不到再退回名字首字。
+     */
+    fun avatarUrlOf(c: Contributor): String {
+        if (c.avatar.isNotBlank()) return c.avatar
+        if (c.github.isNotBlank()) return "https://github.com/${c.github.trim()}.png?size=140"
+        if (c.coolapk.isNotBlank()) return coolapkAvatar(c.coolapk)
+        return ""
+    }
+
+    /** 酷安 UID → 头像地址 */
+    fun coolapkAvatar(uid: String): String {
+        val digits = uid.trim().filter { it.isDigit() }
+        if (digits.isEmpty()) return ""
+        val p = digits.padStart(8, '0')
+        val path = "0${p.substring(0, 2)}/${p.substring(2, 4)}/${p.substring(4, 6)}/${p.substring(6, 8)}"
+        return "https://avatar.coolapk.com/data/${path}_avatar_big.jpg"
+    }
+
+    /** 进程内头像缓存：滚出屏再滚回来不重复下载 */
+    private val avatarMem = HashMap<String, Bitmap?>()
+
+    fun loadAvatarCached(url: String): Bitmap? {
+        if (url.isBlank()) return null
+        if (avatarMem.containsKey(url)) return avatarMem[url]
+        val b = loadAvatar(url)
+        avatarMem[url] = b
+        return b
     }
 
     /** 头像：小图直接下，失败返回 null（页面画首字，不留空洞） */
@@ -158,6 +264,12 @@ object ContributorsApi {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5000
                 readTimeout = 6000
+                // 酷安/CDN 会看 Referer，带上主页更像"从酷安打开的"
+                setRequestProperty("Referer", "https://www.coolapk.com/")
+                setRequestProperty(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
+                )
             }
             if (conn!!.responseCode !in 200..299) return null
             conn!!.inputStream.use { BitmapFactory.decodeStream(it) }
