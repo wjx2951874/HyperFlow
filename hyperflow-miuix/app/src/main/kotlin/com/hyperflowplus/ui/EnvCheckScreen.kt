@@ -159,26 +159,10 @@ fun EnvCheckScreen(
     val incallInstalled = remember { pkgExists(ctx, "com.android.incallui") }
     val milinkInstalled = remember { pkgExists(ctx, "com.milink.service") }
 
-    // 功能清单：只列这台机器上真能开的功能，服务都没装的不占位置
+    // 功能清单：只列开关真的打开了的。
+    // 通知流转、锁屏凭证捕获这两项没有开关，属于模块底子，放到"基础环境"里当作用域检查，
+    // 不能冒充"已开启的功能"，否则用户什么都没开也会被报"2 项缺东西"。
     val features = buildList {
-        add(
-            Feature(
-                name = "通知 / 短信流转",
-                needPkg = "com.milink.service",
-                needLabel = "小米互联服务",
-                whenOk = "通知和短信可以在平板、电脑上收发",
-                whenMissing = "完全流转不了",
-            )
-        )
-        add(
-            Feature(
-                name = "锁屏凭证捕获",
-                needPkg = ModuleFrameworkState.FRAMEWORK,
-                needLabel = "系统框架",
-                whenOk = "锁屏下也能拿到互联凭证，妙享直通不中断",
-                whenMissing = "锁屏后妙享直通失效",
-            )
-        )
         if (silentOn && trustInstalled) {
             add(
                 Feature(
@@ -201,7 +185,7 @@ fun EnvCheckScreen(
                 )
             )
         }
-        // 解锁时（亮屏）也流转 —— 这是开关控制的，没开就别在列表里占位置
+        // 解锁时（亮屏）也流转 —— 开关控制的，没开就别在列表里占位置
         if (forceOn && incallInstalled) {
             add(
                 Feature(
@@ -221,21 +205,49 @@ fun EnvCheckScreen(
     val readyCount = featureStates.count { it.second && !it.third }
     val totalCount = featureStates.size
 
+    // 基础环境：这些不是"功能"，是所有功能的前提，所以排在最上面
     val baseRows = listOf(
-        "Root 权限" to when (rootOk) {
-            true -> "已取得 · $ksuVer"
-            false -> "未取得，作用域读不到也改不了"
-            null -> "读取中"
-        },
-        "模块连接" to if (fw.active) "已连接 ${fw.frameworkName} ${fw.frameworkVersion}".trim()
-        else "未连接，模块没被框架加载",
-        "框架守护进程" to when (lspdAlive) {
-            true -> "在运行"
-            false -> "未运行，模块不会被注入"
-            null -> "读取中"
-        },
-        "小米互联服务" to if (milinkInstalled) "已安装" else "未安装，流转相关都用不了",
+        Triple(
+            "Root 权限",
+            when (rootOk) {
+                true -> "已取得 · $ksuVer"
+                false -> "未取得，作用域读不到也改不了"
+                null -> "读取中"
+            },
+            rootOk,
+        ),
+        Triple(
+            "模块连接",
+            if (fw.active) "已连接 ${fw.frameworkName} ${fw.frameworkVersion}".trim()
+            else "未连接，模块没被框架加载",
+            fw.active,
+        ),
+        Triple(
+            "框架守护进程",
+            when (lspdAlive) {
+                true -> "在运行"
+                false -> "未运行，模块不会被注入"
+                null -> "读取中"
+            },
+            lspdAlive,
+        ),
+        Triple(
+            "小米互联服务",
+            when {
+                !milinkInstalled -> "未安装，流转相关都用不了"
+                !scoped("com.milink.service") || !scopeWorks -> "已安装 · 作用域没勾"
+                else -> "已安装 · 已授权"
+            },
+            milinkInstalled && scoped("com.milink.service") && scopeWorks,
+        ),
+        Triple(
+            "系统框架",
+            if (scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks) "已授权"
+            else "作用域没勾，锁屏后妙享直通会断",
+            scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks,
+        ),
     )
+    val baseIssues = baseRows.count { it.third == false }
 
     KsuPage(
         title = "环境检测",
@@ -269,10 +281,48 @@ fun EnvCheckScreen(
             SummaryCard(
                 ready = readyCount,
                 total = totalCount,
+                baseIssues = baseIssues,
                 stale = scopeStale,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
+
+        item(key = "baseTitle") { SmallTitle("基础环境") }
+        item(key = "baseList") {
+            Card(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+            ) {
+                Column {
+                    baseRows.forEach { row ->
+                        val bad = row.third == false
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                row.first,
+                                style = MiuixTheme.textStyles.body1,
+                                color = MiuixTheme.colorScheme.onBackground
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                row.second,
+                                style = MiuixTheme.textStyles.body2,
+                                color = if (bad) ERR_RED
+                                else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
 
         // 配置改了但框架没读到 —— 这正是"必须杀后台重进"的根因
         if (scopeStale) {
@@ -300,79 +350,56 @@ fun EnvCheckScreen(
             }
         }
 
-        item(key = "featTitle") { SmallTitle("按功能看") }
-        item(key = "featList") {
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-            ) {
-                Column {
-                    featureStates.forEachIndexed { i, item ->
-                        FeatureRow(
-                            feature = item.first,
-                            ok = item.second,
-                            serviceOff = item.third,
-                            onCopyPkg = {
-                                val pkg = if (item.first.needPkg == ModuleFrameworkState.FRAMEWORK)
-                                    "android" else item.first.needPkg
-                                runCatching {
-                                    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
-                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("scope", pkg))
-                                    android.widget.Toast.makeText(
-                                        ctx, "已复制 $pkg", android.widget.Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            },
-                        )
-                        if (i != featureStates.lastIndex) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 16.dp)
-                                    .height(0.5.dp)
-                                    .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.08f))
+        if (featureStates.isEmpty()) {
+            item(key = "featEmpty") {
+                Text(
+                    "还没有开启任何功能。上面这些是底子，功能要你去设置里打开，打开之后才会出现在这里。",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+            }
+        } else {
+            item(key = "featTitle") { SmallTitle("按功能看") }
+            item(key = "featList") {
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column {
+                        featureStates.forEachIndexed { i, item ->
+                            FeatureRow(
+                                feature = item.first,
+                                ok = item.second,
+                                serviceOff = item.third,
+                                onCopyPkg = {
+                                    val pkg = if (item.first.needPkg == ModuleFrameworkState.FRAMEWORK)
+                                        "android" else item.first.needPkg
+                                    runCatching {
+                                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                        cm.setPrimaryClip(android.content.ClipData.newPlainText("scope", pkg))
+                                        android.widget.Toast.makeText(
+                                            ctx, "已复制 $pkg", android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
                             )
+                            if (i != featureStates.lastIndex) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp)
+                                        .height(0.5.dp)
+                                        .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.08f))
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        item(key = "baseTitle") { SmallTitle("基础环境") }
-        item(key = "baseList") {
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-            ) {
-                Column {
-                    baseRows.forEach { row ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                row.first,
-                                style = MiuixTheme.textStyles.body1,
-                                color = MiuixTheme.colorScheme.onBackground
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                row.second,
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
         }
-
         item(key = "tail") {
             Text(
                 "作用域是 LSPosed 的授权清单：没勾的包模块碰不到，对应功能就不生效。",
@@ -384,49 +411,62 @@ fun EnvCheckScreen(
     }
 }
 
-/** 顶部结论卡：数字 + 进度条，不用对号图标 */
+/**
+ * 顶部结论卡。
+ * 一个功能都没开的时候，不显示"0 / 0 项可用"这种假数字，直接说清楚现在是什么状态。
+ */
 @Composable
-private fun SummaryCard(ready: Int, total: Int, stale: Boolean, modifier: Modifier = Modifier) {
+private fun SummaryCard(
+    ready: Int,
+    total: Int,
+    baseIssues: Int,
+    stale: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val noFeature = total == 0
+    val head = when {
+        noFeature && baseIssues > 0 -> "$baseIssues 项底子没就绪"
+        noFeature -> "还没有开启功能"
+        else -> "$ready / $total 项可用"
+    }
+    val sub = when {
+        noFeature && baseIssues > 0 -> "先处理下面基础环境里标红的项，它们是所有功能的前提"
+        noFeature -> "底子都正常。功能要你去设置里打开，开了才会出现在这里"
+        stale -> "配置都有了，但框架还没读到"
+        ready == total -> "开着的功能都可用"
+        ready == 0 -> "开着的功能现在都用不了"
+        else -> "还有 ${total - ready} 项缺东西"
+    }
     Card(modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    "$ready",
-                    style = MiuixTheme.textStyles.headline1,
-                    color = MiuixTheme.colorScheme.onBackground
-                )
-                Text(
-                    " / $total 项可用",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(bottom = 5.dp)
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.10f))
-            ) {
+            Text(
+                head,
+                style = if (noFeature) MiuixTheme.textStyles.title1
+                else MiuixTheme.textStyles.headline1,
+                color = if (noFeature && baseIssues > 0) ERR_RED
+                else MiuixTheme.colorScheme.onBackground
+            )
+            if (!noFeature) {
+                Spacer(Modifier.height(10.dp))
                 Box(
                     Modifier
-                        .fillMaxWidth(if (total == 0) 0f else ready.toFloat() / total)
+                        .fillMaxWidth()
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(if (ready == total) OK_GREEN else WARN_ORANGE)
-                )
+                        .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.10f))
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(ready.toFloat() / total)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (ready == total) OK_GREEN else WARN_ORANGE)
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                when {
-                    total == 0 -> "没有可检测的功能"
-                    ready == total && stale -> "配置都有了，但还没生效"
-                    ready == total -> "全部功能都可用"
-                    ready == 0 -> "现在一个功能都用不了"
-                    else -> "还有 ${total - ready} 项缺东西"
-                },
+                sub,
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
