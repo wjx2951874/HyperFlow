@@ -218,6 +218,14 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                             color = MiuixTheme.colorScheme.error
                         )
                     }
+                    // 1.2.0：多选补「全选 / 取消全选」
+                    TextButton(
+                        text = if (selConvos.size == shownConvos.size && shownConvos.isNotEmpty()) "取消全选" else "全选",
+                        onClick = {
+                            selConvos = if (selConvos.size == shownConvos.size && shownConvos.isNotEmpty())
+                                emptySet() else shownConvos.map { it.first }.toSet()
+                        }
+                    )
                     TextButton(
                         text = "取消",
                         onClick = {
@@ -269,11 +277,10 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                     }
                 },
                 onLongClick = {
-                    // V0.6.15：删除（长按多选）仅"仅显示本地"模式可用
-                    if (state.msgMode == "local") {
-                        selMode = true
-                        selConvos = selConvos + sender
-                    }
+                    // 1.2.0：长按在任何显示模式下都能进多选（原来只在"仅显示本地"下可用，
+                    // 其他模式长按毫无反应）。删除时仍只对本地存档生效，实时消息会提示无法删除。
+                    selMode = true
+                    selConvos = selConvos + sender
                 },
                 onDelete = { delTarget = sender to rows }
             )
@@ -355,8 +362,8 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
     }
 }
 
-/** 会话行（短信 conversation_item 样式：发送人 17sp 加粗 + 时间｜设备 + 正文预览）
- *  v0.5.15：长按进入会话多选（学小米短信）；多选模式下点击切换选中、选中行描边高亮 */
+/** 会话行（1.2.0 重做：小米短信列表观感 —— 左头像圈 + 名称/预览 + 右侧只留时间）
+ *  长按进入多选（任何显示模式下都可用；可删除的仍只有本地存档） */
 @Composable
 private fun ConversationRow(
     state: HFState,
@@ -370,13 +377,13 @@ private fun ConversationRow(
     onDelete: () -> Unit
 ) {
     val latest = rows.maxByOrNull { timeToEpoch(it[0]) } ?: return
-    val devTag = if (latest[1].isNotEmpty()) "｜来自" + latest[1] else ""
-    val localTag = if (latest.getOrNull(3) == "local") "（本地）" else ""
+    val initial = remember(sender) { avatarInitial(sender) }
+    val avatarColor = remember(sender) { avatarColor(sender) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                if (isSel) MiuixTheme.colorScheme.primary.copy(alpha = 0.08f)
+                if (isSel) MiuixTheme.colorScheme.primary.copy(alpha = 0.10f)
                 else androidx.compose.ui.graphics.Color.Transparent
             )
             .combinedClickable(
@@ -386,16 +393,32 @@ private fun ConversationRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1.1.0 M16：多选勾选视觉（miuix RadioButton —— 圆形单选点，小米短信多选同款）
         if (selectionMode) {
             RadioButton(
                 selected = isSel,
                 onClick = onOpen,
                 modifier = Modifier.padding(end = 10.dp)
             )
+        } else {
+            // 头像圈：名称首字（纯号码取后 4 位），底色按名称散列，浅色底 + 同色字
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(avatarColor.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    initial,
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold,
+                    color = avatarColor
+                )
+            }
+            Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            // 行 1：发送人名称（左，17sp 加粗）+ 最近时间｜来自设备（右，灰色小字，短信 App 样式）
+            // 行 1：发送人（加粗）+ 时间（右，灰字；不再拼"来自设备"，避免一行挤成麻花）
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     sender,
@@ -406,28 +429,60 @@ private fun ConversationRow(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    fmtTime(latest[0]) + devTag + localTag,
+                    fmtTime(latest[0]),
                     style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 8.dp)
                 )
             }
-            // 行 2：最新正文预览（灰色小字，最多两行；搜索命中时主色高亮）
+            // 行 2：正文预览（灰字，最多一行）+ 条数/本地标记
             val preview = if (q.isNotEmpty() && latest[2].contains(q, ignoreCase = true))
                 highlightText(latest[2], q, MiuixTheme.colorScheme.primary)
             else androidx.compose.ui.text.AnnotatedString(latest[2].ifEmpty { "(无正文)" })
             Text(
                 preview,
                 style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                maxLines = 2,
+                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f),
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 3.dp)
             )
         }
+        // 右侧：条数（>1 才显示）
+        if (rows.size > 1) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "${rows.size}",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.35f)
+            )
+        }
     }
+}
+
+/** 头像文字：纯数字取后 4 位，其余取首字 */
+private fun avatarInitial(sender: String): String {
+    val digits = sender.filter { it.isDigit() }
+    return if (digits.length >= 4 && sender.all { it.isDigit() || it == '+' || it == ' ' }) {
+        digits.takeLast(4)
+    } else {
+        sender.trim().take(1).ifEmpty { "?" }
+    }
+}
+
+/** 头像底色：按名称散列到一组柔和高饱和色 */
+private fun avatarColor(sender: String): androidx.compose.ui.graphics.Color {
+    val palette = listOf(
+        androidx.compose.ui.graphics.Color(0xFF3B82F6),
+        androidx.compose.ui.graphics.Color(0xFF10B981),
+        androidx.compose.ui.graphics.Color(0xFFF59E0B),
+        androidx.compose.ui.graphics.Color(0xFFEF4444),
+        androidx.compose.ui.graphics.Color(0xFF8B5CF6),
+        androidx.compose.ui.graphics.Color(0xFF06B6D4),
+    )
+    val idx = ((sender.hashCode() % palette.size) + palette.size) % palette.size
+    return palette[idx]
 }
 
 /**
