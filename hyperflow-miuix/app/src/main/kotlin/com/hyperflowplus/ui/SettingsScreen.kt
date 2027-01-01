@@ -267,8 +267,8 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                  * 用户要删的是"查看源代码"（准备闭源，不再给源码入口）。
                  * 第三方库的许可声明必须留着，这是 Apache-2.0 / GPL-3.0 分发的硬要求。 */
                 ArrowPreference(
-                    title = "许可与致谢",
-                    summary = "用到的开源项目，和帮着挑毛病的人",
+                    title = "致谢与许可",
+                    summary = "帮着挑毛病的人，和用到的开源项目",
                     onClick = { MainHolder.onOpenLicenses() }
                 )
                 ArrowPreference(
