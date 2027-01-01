@@ -133,62 +133,43 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }.start()
     }
 
-    /* 1.2.0-beta10：KSU 二级页同款玻璃顶栏（未滚动无色带，滚动后出模糊） */
-    val topBarScrollBehavior = MiuixScrollBehavior()
-    val pageBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
-    val logListState = rememberLazyListState()
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface)
-    ) {
-        // V0.6.15.1：顶部栏改用 Miuix TopAppBar（KSU 单行样式，与开源许可页完全一致：
-        // 箭头贴左上 32dp、标题同行、右侧 actions 放数量+一键删除）
-        GlassTopAppBar(
-            title = "日志列表",
-            backdrop = pageBackdrop,
-            progressiveBlur = true,
-            expandable = true,
-            scrollBehavior = topBarScrollBehavior,
-            backgroundAlpha = { if (logListState.canScrollBackward) 1f else 0f },
-            navigationIcon = { MiuixBackButton(onClick = onBack) },
-            actions = {
-                // v0.5.15.5：一键删除全部（数量 > 0 时显示，删除前弹确认）
-                if (logs.isNotEmpty()) {
-                    IconButton(onClick = { confirmDelAll = true }) {
-                        Icon(
-                            MiuixIcons.Delete,
-                            contentDescription = "删除全部",
-                            tint = MiuixTheme.colorScheme.primary
-                        )
-                    }
+    // beta24：外壳换成 KsuPage（= KSU AboutMiuix 结构），大标题/顶栏渐显/色带全交给骨架
+    KsuPage(
+        title = "日志列表",
+        onBack = onBack,
+        modifier = modifier,
+        subtitle = "闪退与诊断快照，点开可看全文",
+        actions = {
+            // v0.5.15.5：一键删除全部（数量 > 0 时显示，删除前弹确认）
+            if (logs.isNotEmpty()) {
+                IconButton(onClick = { confirmDelAll = true }) {
+                    Icon(
+                        MiuixIcons.Delete,
+                        contentDescription = "删除全部",
+                        tint = MiuixTheme.colorScheme.primary
+                    )
                 }
             }
-        )
-        Spacer(Modifier.height(2.dp))
-
-        if (logs.isEmpty()) {
-            // 空态
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    "暂无日志\n\n首页「系统」行连点 5 次，或应用连续闪退 3 次，\n会自动捕获日志出现在这里",
-                    fontSize = 14.sp,
-                    lineHeight = 22.sp,
-                    color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                    modifier = Modifier.padding(horizontal = 32.dp)
-                )
-            }
-            return@Column
         }
-
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .layerBackdrop(pageBackdrop)
-                .nestedScroll(topBarScrollBehavior.nestedScrollConnection),
-            state = logListState
-        ) {
+    ) {
+        if (logs.isEmpty()) {
+            item(key = "empty") {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 96.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "暂无日志\n\n首页「系统」行连点 5 次，或应用连续闪退 3 次，\n会自动捕获日志出现在这里",
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
+                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        modifier = Modifier.padding(horizontal = 32.dp)
+                    )
+                }
+            }
+        } else {
             items(logs, key = { it.absolutePath }) { f ->
                 val sizeKb = if (f.length() > 0) (f.length() / 1024).toString() else "0"
                 Card(
@@ -245,7 +226,6 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
     }
-
     // 查看弹窗：滚动展示内容 + 分享 / 下载 / 删除
     viewing?.let { vf ->
         HyperDialog(

@@ -114,75 +114,53 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf<Lib?>(null) }
 
-    /* 1.2.0-beta10：KSU 二级页同款玻璃顶栏（未滚动无色带，滚动后出模糊） */
-    val topBarScrollBehavior = MiuixScrollBehavior()
-    val pageBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
-    val pageScroll = rememberScrollState()
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface)
+    // beta24：外壳换成 KsuPage（KSU AboutMiuix 结构），大标题/顶栏渐显/色带全交给骨架
+    KsuPage(
+        title = "开放源代码许可",
+        onBack = onBack,
+        modifier = modifier,
+        subtitle = "HyperFlow 用到的开源项目及其许可证",
     ) {
-        // V0.6.15.1：KSU 同款单行标题顶栏（无 largeTitle）——顶栏矮、箭头贴左上、
-        // 标题紧随箭头同一行（字号即 Miuix 普通标题字号，与二级页一致）
-        GlassTopAppBar(
-            title = "开放源代码许可",
-            backdrop = pageBackdrop,
-            progressiveBlur = true,
-            expandable = true,
-            scrollBehavior = topBarScrollBehavior,
-            backgroundAlpha = { if (pageScroll.canScrollBackward) 1f else 0f },
-            navigationIcon = { MiuixBackButton(onClick = onBack) }
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(pageBackdrop)
-                .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
-                .verticalScroll(pageScroll)
-                .padding(horizontal = 12.dp)
-        ) {
-            LIBS.forEach { lib ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { selected = lib }
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+        items(LIBS.size) { index ->
+            val lib = LIBS[index]
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .clickable { selected = lib }
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            lib.name,
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.9f),
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (lib.version.isNotEmpty() && lib.version != "—") {
                             Text(
-                                lib.name,
+                                lib.version,
                                 style = MiuixTheme.textStyles.body2,
-                                fontWeight = FontWeight.Medium,
-                                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.9f),
-                                modifier = Modifier.weight(1f)
+                                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
                             )
-                            if (lib.version.isNotEmpty() && lib.version != "—") {
-                                Text(
-                                    lib.version,
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
-                                )
-                            }
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            lib.author,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            lib.license,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.primary.copy(alpha = 0.9f)
-                        )
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        lib.author,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        lib.license,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.primary.copy(alpha = 0.9f)
+                    )
                 }
-                Spacer(Modifier.height(8.dp))
             }
+            Spacer(Modifier.height(8.dp))
         }
     }
 
