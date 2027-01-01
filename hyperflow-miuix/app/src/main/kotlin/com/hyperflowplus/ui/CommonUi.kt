@@ -420,12 +420,16 @@ fun MiuixBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         onClick = onClick,
         modifier = modifier,
         surfaceAlpha = 0.85f,
+        // 直径收到 40dp：之前在 GlassTopAppBar 里继承默认 44dp，
+        // 加上 extended 字体那根粗箭头，整体比系统返回键大一圈。
+        size = 40.dp,
     ) {
-        /* KSU 二级页同款图标：ChevronBackward 尖角箭头 28dp，套在 40dp 圆形玻璃底里 */
+        /* KSU 二级页同款箭头观感：Symbol 细线版本版没有，取 Light 细线变体 22dp。
+         * 别再换成 extended 的 28dp —— 那支箭在 40dp 圆底里会怼到边缘。 */
         Icon(
-            imageVector = MiuixIcons.ChevronBackward,
+            imageVector = MiuixIcons.Light.ChevronBackward,
             contentDescription = "返回",
-            modifier = Modifier.size(28.dp)
+            modifier = Modifier.size(22.dp)
         )
     }
 }

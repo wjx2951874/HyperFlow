@@ -1,5 +1,6 @@
 package com.hyperflowplus.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -32,17 +32,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 二级页骨架 —— 完全照 KernelSU 的 `AboutMiuix` 结构，全 App 统一。
@@ -91,12 +88,18 @@ fun KsuPage(
     }
     // 自己录一层 backdrop 供顶栏采样：不依赖 MainActivity 的 provider，
     // 走 Nav 路由的页和内嵌在引导页里的同一个组件都能用。
-    val backdrop = rememberLayerBackdrop()
+    //
+    // 必须带 backgroundColor = surface（照 KSU 的 rememberBlurBackdrop）：
+    // 不传时底色是 Unspecified，玻璃采样到的是"透明"，于是顶栏看着就是一片白、
+    // 完全没有模糊 —— 这就是"很多二级页上边没有模糊效果"的真正原因。
+    val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val layoutDirection = LocalLayoutDirection.current
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MiuixTheme.colorScheme.surface,
+        // 照 KSU：显式关掉默认 popupHost，避免顶栏/页面里多挂一层 host
+        popupHost = { },
         contentWindowInsets = WindowInsets.systemBars
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
@@ -111,59 +114,59 @@ fun KsuPage(
                 backgroundAlpha = { if (scrollProgress == 1f) 1f else 0f },
                 isContentScrolled = lazyListState.canScrollBackward,
                 navigationIcon = {
-                    GlassIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MiuixIcons.ChevronBackward,
-                            contentDescription = "返回",
-                            modifier = Modifier.size(28.dp),
-                            tint = MiuixTheme.colorScheme.onBackground
-                        )
-                    }
+                    // 返回键统一走 MiuixBackButton —— 全站一个实现，
+                    // 40dp 圆玻璃 + 22dp Light 细箭头（KSU 那个观感）。
+                    MiuixBackButton(onClick = onBack)
                 },
                 actions = actions
             )
         }
     ) { inner ->
-        LazyColumn(
-            state = lazyListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = inner.calculateTopPadding(),
-                bottom = inner.calculateBottomPadding() + 24.dp,
-                start = inner.calculateStartPadding(layoutDirection),
-                end = inner.calculateEndPadding(layoutDirection)
-            ),
-            overscrollEffect = null,
-        ) {
-            item(key = "hfHeader") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { headerHeightPx = it.height }
-                        .padding(horizontal = 20.dp)
-                ) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        largeTitle,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.onBackground
-                    )
-                    if (subtitle != null) {
+        // 照 KSU AboutMiuix 第 144 行：backdrop 挂在包住内容的 Box 上，
+        // 而不是挂在 LazyColumn 自己的 modifier 里。挂在 LazyColumn 上时录制范围
+        // 被 contentPadding 上内缩，顶栏下面那一条采不到内容，玻璃自然是一片白。
+        Box(modifier = Modifier.layerBackdrop(backdrop)) {
+            LazyColumn(
+                state = lazyListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEndHaptic()
+                    .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    top = inner.calculateTopPadding(),
+                    bottom = inner.calculateBottomPadding() + 24.dp,
+                    start = inner.calculateStartPadding(layoutDirection),
+                    end = inner.calculateEndPadding(layoutDirection)
+                ),
+                overscrollEffect = null,
+            ) {
+                item(key = "hfHeader") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { headerHeightPx = it.height }
+                            .padding(horizontal = 20.dp)
+                    ) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            subtitle,
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            largeTitle,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onBackground
                         )
+                        if (subtitle != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                subtitle,
+                                fontSize = 14.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        Spacer(Modifier.height(18.dp))
                     }
-                    Spacer(Modifier.height(16.dp))
                 }
+                content()
             }
-            content()
         }
     }
 }
