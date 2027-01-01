@@ -1083,9 +1083,9 @@ async function renderUsersWith(){
 function plabel(p){return ({hyperflow:'HyperFlow',hyperisland:'录屏项目',demusteps:'DemuSteps',demuconnect:'DemuConnect',slim:'Demu轻册',elevate:'Demu提权',hookmod:'历史酷安模块'})[p]||p}
 
 async function editProduct(){
-  const k=prompt('产品标识（英文小写，和上报里的 product 字段一致）\n例：hyperflow、demusteps','');
+  const k=prompt('产品标识（英文小写，与上报的 product 字段一致），例：hyperflow、demusteps','');
   if(!k) return;
-  const l=prompt('显示名称\n例：HyperFlow','');
+  const l=prompt('显示名称，例：HyperFlow','');
   if(!l) return;
   const r=await fetch('/api/admin/product/save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:k,label:l})});
   const d=await r.json().catch(()=>({}));
