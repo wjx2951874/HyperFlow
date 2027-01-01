@@ -247,11 +247,15 @@ object HFState {
      * 写入枚举的同时同步旧布尔键（nav_float / glass_effect），保证老配置与 MainActivity 读取兼容。
      */
     fun setBottomBarStyle(style: String) {
-        val s = if (style == "floating" || style == "liquid") style else "standard"
+        // 1.2.0-beta2 修 bug：白名单原来只有 floating / liquid，选「柔光玻璃」(miuixglass)
+        // 被降级写成 standard，表面上就是"点了没反应、还是默认"。
+        val s = if (style == "standard" || style == "floating" ||
+            style == "liquid" || style == "miuixglass"
+        ) style else "standard"
         cfg = JSONObject(cfg.toString())
             .put("bottom_bar_style", s)
             .put(Config.KEY_NAV_FLOAT, s != "standard")
-            .put(Config.KEY_GLASS, s == "liquid")
+            .put(Config.KEY_GLASS, s == "liquid" || s == "miuixglass")
         saveCfgLater()
     }
 
