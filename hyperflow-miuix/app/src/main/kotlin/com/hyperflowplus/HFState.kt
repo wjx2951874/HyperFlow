@@ -320,14 +320,18 @@ object HFState {
     }
 
     /**
-     * 重新引导时把"已看过引导"标记抹掉（两处都写：App 私有 prefs 与 cfg）。
+     * 每次启动都先过一遍引导页。
      *
-     * 只设 showOnboarding=true 是不够的 —— 那样当场能回引导页，但退出 App 再打开，
-     * 这个标记还在，又直接进主界面了。用户要的是真回到"第一次打开"。
+     * 设置里的「重新引导」就是把它打开：数据一个都不动（激活、协议、开关、记录全留着），
+     * 只是让引导页重新出来、并且以后每次冷启动都还在。关掉它就不会再拦。
      */
-    fun clearFirstRun() {
-        runCatching { prefs?.edit()?.putBoolean("first_run_done", false)?.apply() }
-        cfg = JSONObject(cfg.toString()).put("first_run_done", false)
+    val onboardingAlways: Boolean
+        get() = prefs?.getBoolean("onboarding_always", cfg.optBoolean("onboarding_always", false))
+            ?: cfg.optBoolean("onboarding_always", false)
+
+    fun setOnboardingAlways(v: Boolean) {
+        runCatching { prefs?.edit()?.putBoolean("onboarding_always", v)?.apply() }
+        cfg = JSONObject(cfg.toString()).put("onboarding_always", v)
         saveCfgLater()
     }
 

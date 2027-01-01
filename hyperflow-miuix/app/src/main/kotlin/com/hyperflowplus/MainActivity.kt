@@ -240,7 +240,8 @@ fun HyperFlowApp() {
         // 已激活且首次标记已写，才直接进主界面。
         LaunchedEffect(Unit) {
             val ctx = state.ctx
-            state.showOnboarding = !state.firstRunDone ||
+            // beta58：设置里打开「启动时显示引导」后，每次冷启动都先过一遍引导（数据不动）
+            state.showOnboarding = state.onboardingAlways || !state.firstRunDone ||
                     (ctx != null && (!com.hyperflowplus.demu.DemuActivation.isActivated(ctx) ||
                             !com.hyperflowplus.demu.DemuActivation.hasAgreed(ctx)))
         }

@@ -153,6 +153,8 @@ fun OnboardingScreen(state: HFState) {
         mutableIntStateOf(
             /* 协议升级后，已激活用户也要先看一遍新版本再进主界面（9.1 承诺过） */
             when {
+                /* 设置了「启动时显示引导」：从第一页整段放一遍，已激活的人到激活那一步会自动跳过 */
+                state.onboardingAlways -> STEP_WELCOME
                 DemuActivation.isActivated(context) && !DemuActivation.hasAgreed(context) -> STEP_TERMS
                 DemuActivation.isActivated(context) -> STEP_DONE
                 else -> STEP_WELCOME
@@ -294,7 +296,11 @@ fun OnboardingScreen(state: HFState) {
                                 step = if (DemuActivation.isActivated(context)) STEP_DONE else STEP_FEAT0
                             }
                             step == STEP_ACTIVATE -> doActivate()
-                            step < STEP_ACTIVATE -> step += 1
+                            step < STEP_ACTIVATE -> {
+                                // 已经激活过的人（常驻引导模式下来复习的）不用再走激活那一步
+                                step = if (step == STEP_ACTIVATE - 1 && DemuActivation.isActivated(context))
+                                    STEP_DONE else step + 1
+                            }
                             else -> finish()
                         }
                     },

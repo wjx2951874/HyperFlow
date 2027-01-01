@@ -137,24 +137,31 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                 var showReGuide by remember { mutableStateOf(false) }
                 ArrowPreference(
                     title = "重新引导",
-                    summary = "重新显示首次使用引导页",
+                    summary = "重新过一遍引导页，本地数据不动",
                     onClick = { showReGuide = true }
+                )
+                /* beta58：给"一直都有引导页"留一个关的出口 —— 否则打开后每次启动都被拦，
+                 * 用户只能清数据才能摆脱，那就又回到"清数据"上了 */
+                SwitchPreference(
+                    title = "启动时显示引导",
+                    summary = if (state.onboardingAlways) "每次启动都会先过一遍引导页"
+                    else "关掉后启动直接进主界面",
+                    checked = state.onboardingAlways,
+                    onCheckedChange = { state.setOnboardingAlways(it) }
                 )
                 if (showReGuide) {
                     ConfirmDialog(
                         show = showReGuide,
                         title = "重新引导",
-                        content = "重新引导会清掉本机保存的激活状态、协议同意记录和全部激活记录，然后从第一步重新走一遍。" +
-                                "现在退出 App 再打开，看到的也还是引导页。\n" +
-                                "功能开关、主题这些设置不在清理范围内，会原样保留。" +
+                        content = "只会打开引导页，本机已有的数据一个都不动：激活状态、协议同意、功能开关、激活记录都原样留着。\n" +
+                                "打开之后每次启动都会先过一遍引导，走完照常进主界面；" +
+                                "不想每次看了，把下面的「启动时显示引导」关掉即可。" +
                                 "为避免误操作，请等待 10 秒后点击确定。",
                         countdownSec = 10,
                         confirmText = "确定",
                         onConfirm = {
                             showReGuide = false
-                            // 先清数据再进引导：只翻个界面、数据还在的话，重进 App 又恢复原样了
-                            com.hyperflowplus.demu.DemuActivation.wipe(ctx)
-                            HFState.clearFirstRun()
+                            HFState.setOnboardingAlways(true)
                             MainHolder.onReopenOnboarding()
                         },
                         onDismiss = { showReGuide = false }
