@@ -19,6 +19,9 @@ import com.hyperflowplus.demu.AgreementDoc
 import com.hyperflowplus.demu.HyperFlowAgreement
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -43,6 +46,15 @@ fun AgreementScreen(
 ) {
     BackHandler { onBack() }
 
+    /* 1.2.0：顶栏玻璃化 —— 本页走 Nav 路由/引导页，不在 MainActivity 的 LocalGlassBackdrop
+     * provider 范围内，所以自建一层录制（先铺 surface 底色再录内容），供顶栏采样。
+     * 这样滚动到顶栏下面时是渐进模糊 + 圆形按钮玻璃底，而不是一块死白。 */
+    val glassSurface = MiuixTheme.colorScheme.surface
+    val glassBackdrop = rememberLayerBackdrop {
+        drawRect(glassSurface)
+        drawContent()
+    }
+
     /* 背景跟随 App 主题（AMOLED 即纯黑）。长文页不再用大色块卡片包全文：
      * 一块浅灰/深灰压在纯色底上，无论浅色还是纯黑下都显得突兀，正文直接排在背景上更干净 */
     Scaffold(
@@ -50,10 +62,10 @@ fun AgreementScreen(
         topBar = {
             /* 顶栏不再写「用户协议」：正文第一行就是完整标题，再挂一个短标题等于同一句话说两遍，
              * 而且 Miuix 顶栏是粗体大字，压在正文上很突兀。这里只留返回键。 */
-            TopAppBar(
+            GlassTopAppBar(
                 title = "",
-                color = MiuixTheme.colorScheme.surface,
-                titleColor = MiuixTheme.colorScheme.onSurface,
+                backdrop = glassBackdrop,
+                progressiveBlur = true,
                 navigationIcon = { MiuixBackButton(onClick = onBack) }
             )
         }
@@ -61,6 +73,7 @@ fun AgreementScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(glassBackdrop)   // 顶栏采样这一层（含滚动内容）
                 .background(MiuixTheme.colorScheme.background)
                 .padding(inner)
                 .verticalScroll(rememberScrollState())
