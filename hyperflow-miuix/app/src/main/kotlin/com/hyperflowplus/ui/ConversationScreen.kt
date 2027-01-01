@@ -483,8 +483,8 @@ fun ConversationTopBar(
         actions = {
             // 排序：官方玻璃版下拉（HfGlassMenu 封装），弹层真模糊
             HfGlassMenu(
-                icon = MiuixIcons.Sort,
-                contentDescription = "排序",
+                icon = MiuixIcons.More,
+                contentDescription = "更多",
                 tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f),
                 entries = listOf(
                         DropdownItem(

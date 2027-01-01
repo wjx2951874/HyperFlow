@@ -1,5 +1,9 @@
 package com.hyperflowplus.ui
 
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import androidx.compose.foundation.layout.heightIn
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.glass.GlassShape
 import top.yukonga.miuix.kmp.glass.glassPanel
@@ -92,127 +96,90 @@ fun HfGlassMenu(
     tint: Color = MiuixTheme.colorScheme.onBackground,
     backdrop: Backdrop? = LocalGlassBackdrop.current,
 ) {
-    /* 1.2.0-beta7：顶部入口原来是 GlassIconDropdownMenu（锚定下拉）。
-     * 但它是 BoxScope 扩展，弹层按宿主 Box 的坐标系绘制，而本组件的 Box 只有按钮那么大
-     * → 面板被裁成按钮尺寸，点开只剩一个小点、条目全看不见。
-     * 改为和长按菜单同一套 HyperDialog（官方 OverlayDialog + glassDialogSurface）承载，
-     * 条目渲染在页面级浮层里，稳定可见。 */
-    var show by remember { mutableStateOf(false) }
-    IconButton(onClick = { show = true }) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint
-        )
-    }
-    if (!show) return
-    HyperDialog(
-        show = true,
-        title = contentDescription,
-        summary = null,
-        onDismiss = { show = false },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp)
+    /* 1.2.0-beta15：照 KernelSU 的 GlassMenuButton 重写（原来是 OverlayDialog 居中抽屉）。
+     * 要点：
+     *  1) 面板用官方 [GlassTransformPopup]，它会把按钮本身"覆盖"成面板的一部分，
+     *     再从按钮位置展开 —— 就是 KSU 右上角电源键那个观感；
+     *  2) 面板渲染在 [HfGlassMenuHost] 提供的整页层里（不是按钮的局部 Box），
+     *     所以不会被裁成一个小点；
+     *  3) 采样 LocalGlassBackdrop → 真实模糊玻璃，而不是一块实色。 */
+    val anchor = rememberGlassPopupAnchor()
+    val menu = rememberHfGlassMenuState()
+    val effectiveBackdrop = backdrop ?: LocalGlassBackdrop.current
+
+    HfGlassMenuLayer(menu) {
+        GlassTransformPopup(
+            show = menu.isOpen,
+            onDismissRequest = menu::dismiss,
+            anchor = anchor,
+            backdrop = effectiveBackdrop,
+            anchorContent = {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = tint
+                )
+            },
         ) {
             entries.forEach { entry ->
                 if (!entry.enabled) {
-                    /* 分组标题（"排序"/"显示"）：不是操作项，单独一套排版——
-                     * 小字、次要色、上方留白，避免和可点条目混在一起看着像"点不动的一项" */
                     Text(
                         text = entry.text,
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 4.dp)
+                        modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp)
                     )
                 } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            show = false
-                            entry.onClick?.invoke()
-                        }
-                        .padding(horizontal = 14.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = entry.text,
-                        style = MiuixTheme.textStyles.body1,
-                        color = if (entry.selected) MiuixTheme.colorScheme.primary
-                                else MiuixTheme.colorScheme.onSurface
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (entry.selected) {
-                        Icon(
-                            imageVector = MiuixIcons.Ok,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                menu.dismiss()
+                                entry.onClick?.invoke()
+                            }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = entry.text,
+                            style = MiuixTheme.textStyles.body1,
+                            color = if (entry.selected) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.onSurface
                         )
+                        Spacer(Modifier.weight(1f))
+                        if (entry.selected) {
+                            Icon(
+                                imageVector = MiuixIcons.Ok,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-                }
                 }
             }
         }
     }
-}
-/**
- * 长按整行弹出的操作菜单。
- *
- * 原先走 `GlassIconDropdownMenu` + 每行一个 popup 锚点，真机上长按直接闪退：
- * 锚点绑定的是列表行的布局坐标，LazyColumn 复用/滚动时锚点会被反复创建销毁，
- * 弹层仍持有旧锚点 → 崩。现在改用已验证稳定的官方 [OverlayDialog]（经 HyperDialog
- * 封装，glassDialogSurface 玻璃表面）承载条目，不依赖任何锚点。
- *
- * 签名与调用方保持不变（entries 仍是 DropdownItem 列表）。
- */
-@Composable
-fun HfGlassRowMenu(
-    show: Boolean,
-    onDismissRequest: () -> Unit,
-    entries: List<DropdownItem>,
-    backdrop: Backdrop? = LocalGlassBackdrop.current,
-) {
-    if (!show) return
-    HyperDialog(
-        show = true,
-        title = null,
-        summary = null,
-        onDismiss = onDismissRequest,
+
+    GlassIconButton(
+        onClick = { if (menu.isOpen) menu.dismiss() else menu.open() },
+        modifier = Modifier.glassPopupAnchor(
+            anchor = anchor,
+            cornerRadius = GlassTopAppBarDefaults.ButtonSize / 2,
+            floating = true
+        ),
     ) {
-        Column(
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp)
-        ) {
-            entries.forEach { entry ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = entry.enabled) {
-                            onDismissRequest()
-                            entry.onClick?.invoke()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = entry.text,
-                        style = MiuixTheme.textStyles.body1,
-                        color = when {
-                            !entry.enabled -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            entry.selected -> MiuixTheme.colorScheme.primary
-                            else -> MiuixTheme.colorScheme.onSurface
-                        }
-                    )
-                }
-            }
-        }
+                .size(22.dp)
+                .glassPopupAnchorContent(anchor),
+            tint = tint
+        )
     }
 }
 

@@ -63,6 +63,7 @@ import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Sort
 import top.yukonga.miuix.kmp.icon.extended.Filter
+import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.NavigationBar
@@ -93,6 +94,7 @@ import com.hyperflowplus.ui.GuideType
 import com.hyperflowplus.ui.BarBlurHost
 import com.hyperflowplus.ui.HyperDialog
 import com.hyperflowplus.ui.HfGlassMenu
+import com.hyperflowplus.ui.HfGlassMenuHost
 import com.hyperflowplus.ui.LocalGlassBackdrop
 import com.hyperflowplus.ui.LiquidNavBar
 import com.hyperflowplus.ui.LogListScreen
@@ -341,7 +343,9 @@ fun HyperFlowApp() {
             // v0.6.8：Miuix 大标题 TopAppBar（学 KSU/HyperModifier）——largeTitle 随内容滚动收起，
             // 收起后回到顶栏居中；切 tab/进出会话时重置为展开态。
             val topBarScroll = MiuixScrollBehavior()
-            Scaffold(
+            CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
+            HfGlassMenuHost {
+Scaffold(
                 containerColor = MiuixTheme.colorScheme.surface,
                 // 不显式传 popupHost：回落 Scaffold 默认 popup/overlay 宿主（InstallerX 同款），
                 // 空 { } 会顶掉默认宿主导致 Overlay 菜单找不到宿主而崩
@@ -375,8 +379,8 @@ fun HyperFlowApp() {
                             val dim = if (curSort.startsWith("name")) "name" else "time"
                             val desc = curSort.endsWith("desc")
                             HfGlassMenu(
-                                icon = MiuixIcons.Filter,
-                                contentDescription = "排序与显示",
+                                icon = MiuixIcons.More,
+                                contentDescription = "更多",
                                 entries = listOf(
                                         DropdownItem(
                                             text = "排序",
@@ -504,8 +508,7 @@ fun HyperFlowApp() {
                                 }
                                 .layerBackdrop(glassBackdrop)   // 始终挂载：设置页玻璃下拉弹层也要采样页面内容
                         ) {
-                            // 弹窗（HyperDialog → 官方 OverlayDialog + glassDialogSurface）据此采样页面
-                            CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
+                            // 弹窗与顶栏菜单的 backdrop 由 Scaffold 外层的 provider 统一提供
                             if (conversation != null) {
                                 // 会话详情在内容区渲染（底栏保留）；padding 由 Scaffold 提供
                                 ConversationScreen(state, conversation.first, conversation.second, contentMod)
@@ -516,7 +519,6 @@ fun HyperFlowApp() {
                                     2 -> MessagesScreen(state, contentMod)
                                     3 -> SettingsScreen(state, contentMod, backdrop = glassBackdrop)
                                 }
-                            }
                             }
                         }
                         // 悬浮胶囊 overlay：在录制容器之外（不污染录制层）、内容 Box 之内
@@ -543,6 +545,8 @@ fun HyperFlowApp() {
                         }
                     }
                 }
+            }
+            }
 
             // 排序菜单已内联在 topBar 的 Sort 图标下方（KSU 风格下拉，Popup 锚定，见 topBar 块）
             // 更新检测弹窗（HyperOS 风格）：检测中转圈，结果（有更新/已最新/失败）在窗内展示
