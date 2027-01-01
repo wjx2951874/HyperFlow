@@ -78,9 +78,6 @@ private fun PlainBar(
 
 // ===== 柔光玻璃：miuix-glass 官方 GlassNavigationBar =====
 
-/** 柔光玻璃胶囊的水平内缩：官方组件是满宽胶囊，靠这个让它居中收窄 */
-private val MiuixGlassHorizontalInset = 20.dp
-
 @Composable
 private fun MiuixGlassBar(
     selectedTabIndex: Int,
@@ -114,11 +111,8 @@ private fun MiuixGlassBar(
             selectedIndex = selectedTabIndex,
             onSelect = onTabSelected,
             backdrop = bd,
-            // 官方组件内部自己就 .fillMaxWidth()（满宽胶囊，左右仅 8dp），直接给会贴边；
-            // 外层补水平内缩，胶囊收窄到居中且不顶边。
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MiuixGlassHorizontalInset),
+            // 宽度完全交给官方：组件内部自己 .fillMaxWidth() + 左右 8dp 内容边距，
+            // 这里不再加任何水平内缩，保持官方原样的满宽胶囊。
             defaultWindowInsetsPadding = false,
         )
     }
