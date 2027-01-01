@@ -161,7 +161,10 @@ fun EnvCheckScreen(
             // 依赖应用的中文名不写死：HyperOS 一改名（"小米互联服务"→"设备互联"这类）
             // 硬编码的文案立刻就过时了，所以直接读系统里当前的应用名
             val labelsNow = pkgs.mapNotNull { p -> appLabel(ctx, p)?.let { p to it } }.toMap()
+            // 一行都没读到就是"没读到"（sqlite3 不存在、配置路径不同都会这样），
+            // 不能当成"作用域为空"，否则会把框架上报的正确快照整个盖掉
             val scopeOnDisk = sBlock.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                .takeIf { it.isNotEmpty() }
             val offPkgs = dBlock.lines().map { it.trim().removePrefix("package:") }.filter { it.isNotEmpty() }.toSet()
 
             Handler(Looper.getMainLooper()).post {
@@ -177,14 +180,17 @@ fun EnvCheckScreen(
         }.start()
     }
 
-    // 判定用哪份作用域：磁盘读到就以磁盘为准（那才是刚勾的），读不到退回框架快照
-    val effectiveScope = diskScope ?: fw.scope
-    val scopeWorks = fw.active || diskScope != null
+    // 作用域判定：以框架上报的快照为准（模块在跑，它才是实际生效的那份），
+    // 再并上磁盘读到的——只要一边有就算勾了。
+    // 之前的写法是 `diskScope ?: fw.scope`：磁盘读不到时得到的是空集合而不是 null，
+    // 于是不回退、直接拿空集合把框架的正确快照盖掉，所有包都变成"没勾"，
+    // 结果就是功能全灭、0 项可用（用户实测）。空集合必须当作"没读到"。
+    val diskScopeUsable = diskScope?.takeIf { it.isNotEmpty() }
+    val effectiveScope: Set<String> = fw.scope + (diskScopeUsable ?: emptySet())
+    val scopeWorks = fw.active || diskScopeUsable != null
     fun scoped(pkg: String): Boolean = effectiveScope.any {
         it == pkg || (pkg == ModuleFrameworkState.FRAMEWORK && (it == "android" || it == "system"))
     }
-    // 磁盘和快照对不上 = 改了配置，框架还没读到
-    val scopeStale = diskScope != null && fw.active && diskScope != fw.scope
 
     val silentOn = state.cfg.optBoolean("silent_auth", false)
     val cloneOn = state.cfg.optBoolean("clone_transfer", false)
@@ -326,7 +332,6 @@ fun EnvCheckScreen(
                 ready = readyCount,
                 total = totalCount,
                 baseIssues = baseIssues,
-                stale = scopeStale,
                 modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
@@ -384,32 +389,6 @@ fun EnvCheckScreen(
             }
         }
 
-
-        // 配置改了但框架没读到 —— 这正是"必须杀后台重进"的根因
-        if (scopeStale) {
-            item(key = "stale") {
-                NoticeCard(
-                    title = "配置已改，框架还没读到",
-                    text = "磁盘上的作用域和框架上报的不一致。重启手机，或在 LSPosed 里重载模块之后才会生效。",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                    actionText = "立即生效（会短暂闪屏）",
-                    onAction = {
-                        // 老版本"重新检测"会闪一下，就是这一步：软重启 zygote，让框架重新读作用域配置。
-                        // 不用整机重启，但屏幕会黑一下、所有 App 重新拉起，所以按钮文案要先说清。
-                        Thread {
-                            runCatching { RootExec.su("setprop ctl.restart zygote") }
-                            Handler(Looper.getMainLooper()).post {
-                                android.widget.Toast.makeText(
-                                    ctx,
-                                    "已重载框架，稍等一下重新打开 HyperFlow",
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }.start()
-                    },
-                )
-            }
-        }
 
         if (featureStates.isEmpty()) {
             item(key = "featEmpty") {
@@ -479,7 +458,6 @@ private fun SummaryCard(
     ready: Int,
     total: Int,
     baseIssues: Int,
-    stale: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val noFeature = total == 0
@@ -490,7 +468,6 @@ private fun SummaryCard(
     val sub = when {
         noFeature && baseIssues > 0 -> "基础环境还有 $baseIssues 项没就绪，先看下面那条红色提醒"
         noFeature -> "环境正常。功能要你去设置里打开，开了才会出现在这里"
-        stale -> "配置都有了，但框架还没读到"
         ready == total -> "开着的功能都可用"
         ready == 0 -> "开着的功能现在都用不了"
         else -> "还有 ${total - ready} 项缺东西"
