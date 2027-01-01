@@ -6,7 +6,13 @@ plugins {
 
 android {
     namespace = "com.hyperflowplus"
-    compileSdk = 37
+    // 0.9.5-rc02 的 miuix 工件要求 compileSdk 37.2（AGP 9 minor API 语法），
+    // 停在 37.0 会直接卡在 checkReleaseAarMetadata。
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.hyperflowplus"
