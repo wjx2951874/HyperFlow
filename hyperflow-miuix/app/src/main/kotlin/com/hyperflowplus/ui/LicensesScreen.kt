@@ -178,40 +178,13 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     KsuPage(
-        title = "许可与致谢",
+        title = "致谢与许可",
         onBack = onBack,
         modifier = modifier,
-        largeTitle = "许可与致谢",
-        subtitle = "用到的开源项目，和帮着挑毛病的人",
+        largeTitle = "致谢与许可",
+        subtitle = "帮着挑毛病的人，和用到的开源项目",
     ) {
-        item(key = "group") { SmallTitle("用到的仓库") }
-        item(key = "list") {
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-            ) {
-                Column {
-                    LIBS.forEach { lib ->
-                        ArrowPreference(
-                            title = lib.name,
-                            summary = "${lib.author} · ${lib.license}",
-                            onClick = { selected = lib }
-                        )
-                    }
-                }
-            }
-        }
-        item(key = "tail") {
-            Text(
-                "点任意一个可以看它在本项目里负责什么，也能直接打开仓库。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-            )
-        }
-
-        // 下半部分：贡献名单（和许可同一页 —— 都是"这个 App 站谁肩膀上"，不拆两个入口）
+        // 上半部分：贡献名单（人在上，库在下 —— 用户定的顺序）
         item(key = "cTitle") { SmallTitle("贡献名单") }
         if (people.isNotEmpty()) {
             item(key = "cList") {
@@ -260,6 +233,35 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
         }
+
+        // 下半部分：用到的开源库
+        item(key = "group") { SmallTitle("用到的仓库") }
+        item(key = "list") {
+            Card(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+            ) {
+                Column {
+                    LIBS.forEach { lib ->
+                        ArrowPreference(
+                            title = lib.name,
+                            summary = "${lib.author} · ${lib.license}",
+                            onClick = { selected = lib }
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "tail") {
+            Text(
+                "点任意一个可以看它在本项目里负责什么，也能直接打开仓库。",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            )
+        }
+
     }
 
     // 详情弹窗：这是干什么的 + 许可证 + 访问主页
