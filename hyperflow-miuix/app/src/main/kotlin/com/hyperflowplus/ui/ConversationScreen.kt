@@ -1,5 +1,7 @@
 package com.hyperflowplus.ui
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -121,6 +123,8 @@ fun ConversationScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     // 1.2.0-beta3：长按气泡弹菜单（小米短信那种），不再直接进多选
     var menuIndex by remember { mutableStateOf<Int?>(null) }
+    // 长按那一刻气泡在窗口里的矩形 —— 菜单贴着这条消息弹（原生短信那种），不是整块底部抽屉
+    var anchorRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // 菜单里的「详情」
     var detailRow by remember { mutableStateOf<Array<String>?>(null) }
 
@@ -277,6 +281,7 @@ fun ConversationScreen(
                     // （真实短信里的绿色"发"气泡不适用）。
                     // 长按进入多选（系统短信逻辑），多选模式下点击切换选中、选中项描边高亮。
                     val maxBubbleWidth = (LocalConfiguration.current.screenWidthDp.dp - 72.dp)
+                    var bubbleRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Start,
@@ -301,6 +306,7 @@ fun ConversationScreen(
                                     ) else Modifier
                                 )
                                 .padding(horizontal = 19.dp, vertical = 14.dp)
+                                .onGloballyPositioned { bubbleRect = it.boundsInWindow() }
                                 .combinedClickable(
                                     onClick = {
                                         if (selectionMode) {
@@ -310,80 +316,93 @@ fun ConversationScreen(
                                     },
                                     // 1.2.0-beta3：长按弹菜单（复制/转发/详情/删除/多选），
                                     // 对齐小米短信在气泡上长按的操作方式
-                                    onLongClick = { menuIndex = index }
+                                    onLongClick = {
+                                        anchorRect = bubbleRect
+                                        menuIndex = index
+                                    }
                                 )
                         )
                     }
-                    HfGlassRowMenu(
-                        show = menuIndex == index,
-                        onDismissRequest = { menuIndex = null },
-                        entries = listOf(
-                            DropdownItem(
-                                text = "复制",
-                                onClick = {
-                                    menuIndex = null
-                                    runCatching {
-                                        val cm = context.getSystemService(
-                                            android.content.ClipboardManager::class.java
-                                        )
-                                        cm.setPrimaryClip(
-                                            android.content.ClipData.newPlainText(
-                                                "HyperFlow消息",
-                                                row.getOrElse(2) { "" }
-                                            )
-                                        )
-                                        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            ),
-                            DropdownItem(
-                                text = "转发",
-                                onClick = {
-                                    menuIndex = null
-                                    runCatching {
-                                        val send = android.content.Intent(
-                                            android.content.Intent.ACTION_SEND
-                                        ).apply {
-                                            type = "text/plain"
-                                            putExtra(
-                                                android.content.Intent.EXTRA_TEXT,
-                                                row.getOrElse(2) { "" }
-                                            )
-                                        }
-                                        context.startActivity(
-                                            android.content.Intent.createChooser(send, "转发")
-                                        )
-                                    }
-                                }
-                            ),
-                            DropdownItem(
-                                text = "详情",
-                                onClick = {
-                                    menuIndex = null
-                                    detailRow = row
-                                }
-                            ),
-                            DropdownItem(
-                                text = "删除",
-                                onClick = {
-                                    menuIndex = null
-                                    selected = setOf(index)
-                                    showDeleteConfirm = true
-                                }
-                            ),
-                            DropdownItem(
-                                text = "多选",
-                                onClick = {
-                                    menuIndex = null
-                                    selectionMode = true
-                                    selected = setOf(index)
-                                }
-                            )
-                        )
-                    )
                 }
             }
         }
+    }
+    }
+    // 气泡旁操作菜单（页面级单实例：锚点按气泡的窗口坐标算，不绑定任何行对象，滚动回收也不会崩）
+    val curIndex = menuIndex
+    val cur = curIndex?.let { sorted.getOrNull(it) }
+    if (cur != null && curIndex != null) {
+        HfAnchoredMenu(
+            show = true,
+            anchorRect = anchorRect,
+            onDismissRequest = {
+                menuIndex = null
+                anchorRect = null
+            },
+            entries = listOf(
+                        DropdownItem(
+                            text = "复制",
+                            onClick = {
+                                menuIndex = null
+                                runCatching {
+                                    val cm = context.getSystemService(
+                                        android.content.ClipboardManager::class.java
+                                    )
+                                    cm.setPrimaryClip(
+                                        android.content.ClipData.newPlainText(
+                                            "HyperFlow消息",
+                                            cur.getOrElse(2) { "" }
+                                        )
+                                    )
+                                    Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        ),
+                        DropdownItem(
+                            text = "转发",
+                            onClick = {
+                                menuIndex = null
+                                runCatching {
+                                    val send = android.content.Intent(
+                                        android.content.Intent.ACTION_SEND
+                                    ).apply {
+                                        type = "text/plain"
+                                        putExtra(
+                                            android.content.Intent.EXTRA_TEXT,
+                                            cur.getOrElse(2) { "" }
+                                        )
+                                    }
+                                    context.startActivity(
+                                        android.content.Intent.createChooser(send, "转发")
+                                    )
+                                }
+                            }
+                        ),
+                        DropdownItem(
+                            text = "详情",
+                            onClick = {
+                                menuIndex = null
+                                detailRow = cur
+                            }
+                        ),
+                        DropdownItem(
+                            text = "删除",
+                            onClick = {
+                                menuIndex = null
+                                selected = setOf(curIndex)
+                                showDeleteConfirm = true
+                            }
+                        ),
+                        DropdownItem(
+                            text = "多选",
+                            onClick = {
+                                menuIndex = null
+                                selectionMode = true
+                                selected = setOf(curIndex)
+                            }
+                        )
+                    )
+        )
     }
     // 消息详情（长按菜单里选「详情」）
     detailRow?.let { r ->

@@ -1,5 +1,16 @@
 package com.hyperflowplus.ui
 
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import top.yukonga.miuix.kmp.icon.extended.Ok
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.clickable
@@ -197,6 +208,93 @@ fun HfGlassRowMenu(
                 }
             }
         }
+    }
+}
+
+/**
+ * 紧贴气泡弹出的操作菜单（1.2.0-beta9）—— 对齐 MIUI 原生短信"长按气泡在消息旁边弹出"。
+ *
+ * 之前用 [HyperDialog]（OverlayDialog）承载，虽然稳，但它是整块底部/居中抽屉，
+ * 和原生"浮在这条消息旁边"不是一回事。这里改用 Compose [Popup]：
+ *  - 坐标取自气泡自身的 `boundsInRoot()`，不做任何行锚点绑定，
+ *    LazyColumn 回收行也不会持到失效锚点（这是之前长按闪退的根因）；
+ *  - 气泡下方空间不够时自动翻到气泡上方，水平方向夹在屏内；
+ *  - 卡片是主题 surface + 圆角 + 阴影，点外部任意处关闭。
+ *
+ * @param anchorRect 长按那一刻气泡在根容器里的矩形（px）
+ */
+@Composable
+fun HfAnchoredMenu(
+    show: Boolean,
+    anchorRect: Rect?,
+    onDismissRequest: () -> Unit,
+    entries: List<DropdownItem>,
+) {
+    if (!show || anchorRect == null || anchorRect == Rect.Zero) return
+    val density = LocalDensity.current
+    val cfg = LocalConfiguration.current
+    val screenW = cfg.screenWidthDp.dp
+    val screenH = cfg.screenHeightDp.dp
+
+    val menuW = 188.dp
+    val rowH = 46.dp
+    val padV = 6.dp
+    val menuH = rowH * entries.size + padV * 2
+    val gap = 8.dp
+
+    val topPx = anchorRect.bottom + with(density) { gap.toPx() }
+    val bottomPx = anchorRect.top - with(density) { (menuH + gap).toPx() }
+    val menuHpx = with(density) { menuH.toPx() }
+    val screenHpx = with(density) { screenH.toPx() }
+
+    // 下方放得下就贴气泡下沿，否则翻到气泡上方
+    val y = if (topPx + menuHpx <= screenHpx) topPx else bottomPx
+    // 水平贴着气泡左边缘，再夹进屏幕安全区
+    val marginPx = with(density) { 8.dp.toPx() }
+    val menuWpx = with(density) { menuW.toPx() }
+    val screenWpx = with(density) { screenW.toPx() }
+    val x = anchorRect.left.coerceIn(marginPx, (screenWpx - menuWpx - marginPx).coerceAtLeast(marginPx))
+
+    /* Popup 的 offset 是相对「调用处父布局」而不是屏幕。这里用一层覆盖当前父容器的
+     * Box 记录自身在窗口中的原点，再把窗口坐标换算成相对位移，避免状态栏/顶栏高度带来的偏移。 */
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    Box(Modifier.onGloballyPositioned { origin = it.positionInWindow() }) {
+    Popup(
+        offset = IntOffset((x - origin.x).toInt(), (y - origin.y).toInt()),
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = true)
+    ) {
+        val shape = RoundedCornerShape(20.dp)
+        Column(
+            modifier = Modifier
+                .width(menuW)
+                .shadow(elevation = 16.dp, shape = shape, clip = false)
+                .clip(shape)
+                .background(MiuixTheme.colorScheme.surface)
+                .padding(vertical = padV)
+        ) {
+            entries.forEach { entry ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rowH)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            onDismissRequest()
+                            entry.onClick?.invoke()
+                        }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = entry.text,
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
     }
 }
 
