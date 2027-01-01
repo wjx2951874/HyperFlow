@@ -114,8 +114,9 @@ private val FEATURES = listOf(
         art = FeatArt.LOCK,
         title = "解锁状态下也能转",
         subtitle = "锁着屏会转，解锁之后照样转",
-        body = "以前只有锁屏时通知、来电才转得过去，手机一解锁就断了。" +
-                "打开这个开关，解锁状态下继续转：手机这边不响，另一台手机或平板那边能收到来电和通知。",
+        body = "以前只有锁屏时通知、来电才会转到另一台设备，手机一解锁就断了。" +
+                "打开这个开关，解锁状态下也照转：通知在这台手机上照常弹出，" +
+                "同时也送到另一台手机或平板上。",
         where = "「功能」→ 通知流转 → 解锁时流转",
     ),
     Feat(
@@ -1206,15 +1207,19 @@ private fun AfterArt(kind: FeatArt) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         when (kind) {
             FeatArt.LOCK -> {
-                DeviceChip("手机 · 已解锁", "此机不响铃", dim = false)
-                VLink(ok = true, note = "转过去")
+                /* 一台手机不管锁屏还是亮屏，通知都会弹在自己身上 —— 这个功能改的是
+                 * "有没有同时再送一份到另一台设备"，不是让手机不响。
+                 * 所以上面那台手机要画出通知就在它屏幕上，下面那台是同一批收到的。 */
+                DeviceChip("手机 · 亮着屏", "通知照常弹在这台手机上", dim = false)
+                VLink(ok = true, note = "同时再转一份")
+                TargetHint("另一台手机 / 平板，也收到")
                 VoipCallCard()
                 Spacer(Modifier.height(7.dp))
                 AppNoticeCard(PKG_WECHAT, "微信", "李雷", "在吗？今晚的作业发我一份", null)
             }
             FeatArt.CLONE -> {
                 AppNoticeCard(PKG_WECHAT, "微信", "【双开】李雷", "在吗？今晚的作业发我一份", null)
-                VLink(ok = true, note = "直接进分身")
+                VLink(ok = true, note = "在另一台设备点开")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MiniAppCard("主应用 · 未唤起", dim = true)
                     MiniAppCard("分身 · 已打开", dim = false, badge = "双开")
@@ -1228,6 +1233,17 @@ private fun AfterArt(kind: FeatArt) {
             }
         }
     }
+}
+
+/** 结果落在哪台设备上的一行小注 */
+@Composable
+private fun TargetHint(text: String) {
+    Text(
+        text = text,
+        fontSize = 9.5.sp,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(bottom = 6.dp),
+    )
 }
 
 /** 一台设备的标识条：淡的那个表示"这边什么也没发生" */
