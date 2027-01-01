@@ -72,7 +72,6 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
     }
 
     /* 1.2.0：取消激活确认弹窗（隐私说明已并入独立的《用户协议与隐私政策》页） */
-    var showDeactivate by remember { mutableStateOf(false) }
 
     // v0.5.12：滚动 → 全局 tick（驱动玻璃 backdrop 重录）
     val sScroll = rememberScrollState()
@@ -132,7 +131,8 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
             Column {
                 // v0.6.2：软重启框架条目暂时移除（用户：放调试区仍易误触，先去掉）
                 // v0.5.15：重装引导（原"版本连点 3 次"机关移除，改调试区独立入口，防误触）
-                // V0.6.16.4：重新引导 —— 仅重新显示首次使用引导页，不清空本地数据；
+                // V0.6.16.4：重新引导 —— 早期只翻出引导页、不清数据（beta57 改掉：
+                // 用户要的是"回到第一次打开"，所以确认后清激活+协议+引导标记）；
                 // 确认按钮 10 秒倒计时后才可点击（ConfirmDialog countdownSec 语义），点确认立即进入
                 var showReGuide by remember { mutableStateOf(false) }
                 ArrowPreference(
@@ -144,11 +144,17 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                     ConfirmDialog(
                         show = showReGuide,
                         title = "重新引导",
-                        content = "重新引导会重新显示第一次使用引导，为避免误操作，请等待10秒后点击确定继续操作（该操作不会清空本地数据）",
+                        content = "重新引导会清掉本机保存的激活状态、协议同意记录和全部激活记录，然后从第一步重新走一遍。" +
+                                "现在退出 App 再打开，看到的也还是引导页。\n" +
+                                "功能开关、主题这些设置不在清理范围内，会原样保留。" +
+                                "为避免误操作，请等待 10 秒后点击确定。",
                         countdownSec = 10,
                         confirmText = "确定",
                         onConfirm = {
                             showReGuide = false
+                            // 先清数据再进引导：只翻个界面、数据还在的话，重进 App 又恢复原样了
+                            com.hyperflowplus.demu.DemuActivation.wipe(ctx)
+                            HFState.clearFirstRun()
                             MainHolder.onReopenOnboarding()
                         },
                         onDismiss = { showReGuide = false }
@@ -279,48 +285,21 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                 )
                 /* 1.2.0：激活信息与取消激活。协议第七条承诺了这个入口，必须真的能点。
                  * 未激活时点进来是"去激活"（跳引导页激活步骤），不存在"或直接使用"这条路。 */
+                /* beta57：点进来是激活详情页（绑的账号、最近校验、全部操作记录），
+                 * 取消激活的按钮也挪到那一页底部，不再在这里弹窗 —— 记录和操作放一起才看得清。 */
                 ArrowPreference(
                     title = "激活状态",
                     summary = if (com.hyperflowplus.demu.DemuActivation.isActivated(context))
-                        "已激活：" + (com.hyperflowplus.demu.DemuActivation.coolapkName(context) ?: "")
+                        "已激活：" + (com.hyperflowplus.demu.DemuActivation.coolapkName(context) ?: "") + " · 查看记录"
                     else "未激活 · 点击去激活",
                     onClick = {
                         if (com.hyperflowplus.demu.DemuActivation.isActivated(context)) {
-                            showDeactivate = true
+                            MainHolder.onOpenActivation()
                         } else {
                             MainHolder.onReopenOnboarding()
                         }
                     }
                 )
-            }
-        }
-
-        /* 取消激活确认：清本地标记并停止后续上报。
-         * 取消后激活门槛立即生效，App 会回到引导页要求重新激活，所以文案必须写清楚这一点。 */
-        if (showDeactivate) {
-            HyperDialog(
-                show = showDeactivate,
-                title = "取消激活",
-                onDismiss = { showDeactivate = false }
-            ) {
-                Text(
-                    "取消后本机激活标记会被清除，App 会退回引导页、需要重新激活才能使用，" +
-                            "同时停止向服务器上报任何设备信息。\n" +
-                            "服务端已上传的历史记录不会随之删除，需要删除请酷安私信 @翰德姆。",
-                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(bottom = 20.dp)
-                )
-                Button(
-                    onClick = {
-                        com.hyperflowplus.demu.DemuActivation.deactivate(context)
-                        showDeactivate = false
-                        /* 门槛已生效：立刻回引导页激活，别让用户停在"未激活但还能操作"的中间态 */
-                        MainHolder.onReopenOnboarding()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("确认取消激活")
-                }
             }
         }
 
@@ -342,6 +321,7 @@ object MainHolder {
     var onOpenLogs: () -> Unit = {}
     var onOpenTheme: () -> Unit = {}
     var onReopenOnboarding: () -> Unit = {}
+    var onOpenActivation: () -> Unit = {}
     // v0.5.11：自动检测到的更新状态（设置页版本号行显示"有新版"提示）
     var hasUpdate by androidx.compose.runtime.mutableStateOf(false)
     var latestVer by androidx.compose.runtime.mutableStateOf("")

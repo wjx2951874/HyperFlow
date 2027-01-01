@@ -3,6 +3,7 @@ package com.hyperflowplus.demu
 import android.content.Context
 import android.os.Build
 import com.hyperflowplus.BuildConfig
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -96,6 +97,8 @@ object DemuActivation {
             .apply()
         clearPending(context)
         event(context, "activate")
+        val uidText = coolapkUid(context)?.let { "UID $it" } ?: nickname
+        logEvent(context, "activate", "激活成功", uidText)
     }
 
     /** 校验时网络不通：先放行，下次联网再复核（不能因为没信号把人挡死）。 */
@@ -112,12 +115,117 @@ object DemuActivation {
 
     /** 取消激活（设置页提供，便于换号或排查）。 */
     fun deactivate(context: Context) {
+        val who = listOfNotNull(coolapkName(context), coolapkUid(context)?.let { "UID $it" })
+            .joinToString(" · ")
+        logEvent(context, "deactivate", "手动取消激活", who)
         prefs(context).edit()
             .remove(KEY_NAME)
             .remove(KEY_UID)
             .remove(KEY_AT)
             .remove(KEY_PENDING)
             .apply()
+    }
+
+    // ---------------------------------------------------------------- 本机激活记录
+
+    /**
+     * 一条激活相关记录：激活、取消、校验失败、后来通过了……
+     * 只存在本机，不上报；上限 120 条，超了从最旧的丢。
+     */
+    data class ActivationEvent(
+        val at: String,
+        val kind: String,
+        val title: String,
+        val note: String = "",
+    )
+
+    /** 最近一次关注校验的结论（状态页顶部那行用） */
+    data class LastCheck(
+        val at: String,
+        val state: FollowState,
+        val note: String = "",
+    )
+
+    private const val KEY_LOG = "activation_log"
+    private const val KEY_CHECK_AT = "last_check_at"
+    private const val KEY_CHECK_STATE = "last_check_state"
+    private const val KEY_CHECK_NOTE = "last_check_note"
+    private const val LOG_LIMIT = 120
+
+    fun events(context: Context): List<ActivationEvent> {
+        val raw = prefs(context).getString(KEY_LOG, null) ?: return emptyList()
+        val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<ActivationEvent>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(
+                ActivationEvent(
+                    at = o.optString("at"),
+                    kind = o.optString("kind"),
+                    title = o.optString("title"),
+                    note = o.optString("note"),
+                )
+            )
+        }
+        return out
+    }
+
+    fun logEvent(context: Context, kind: String, title: String, note: String = "") {
+        val arr = runCatching {
+            JSONArray(prefs(context).getString(KEY_LOG, "[]") ?: "[]")
+        }.getOrDefault(JSONArray())
+        arr.put(
+            JSONObject()
+                .put("at", now())
+                .put("kind", kind)
+                .put("title", title)
+                .put("note", note)
+        )
+        val keep = JSONArray()
+        val from = (arr.length() - LOG_LIMIT).coerceAtLeast(0)
+        for (i in from until arr.length()) keep.put(arr.get(i))
+        prefs(context).edit().putString(KEY_LOG, keep.toString()).apply()
+    }
+
+    fun lastCheck(context: Context): LastCheck? {
+        val at = prefs(context).getString(KEY_CHECK_AT, null) ?: return null
+        val state = runCatching {
+            FollowState.valueOf(prefs(context).getString(KEY_CHECK_STATE, "") ?: "")
+        }.getOrNull() ?: return null
+        return LastCheck(at, state, prefs(context).getString(KEY_CHECK_NOTE, "").orEmpty())
+    }
+
+    /**
+     * 每次关注校验都落到本机：时间 + 结论。
+     * 只有结论跟上次不一样时才补一条事件 —— 否则每次启动都写一行，记录会被刷满。
+     */
+    private fun recordCheck(context: Context, state: FollowState, note: String) {
+        val prev = prefs(context).getString(KEY_CHECK_STATE, null)
+        prefs(context).edit()
+            .putString(KEY_CHECK_AT, now())
+            .putString(KEY_CHECK_STATE, state.name)
+            .putString(KEY_CHECK_NOTE, note)
+            .apply()
+        if (prev != state.name) {
+            when (state) {
+                FollowState.FOLLOWING ->
+                    logEvent(context, "check_ok", "关注校验通过", note)
+                FollowState.NOT_FOLLOWING ->
+                    logEvent(context, "check_fail", "关注校验未通过：粉丝名单里查不到这个账号", note)
+                FollowState.UNKNOWN ->
+                    logEvent(context, "check_unknown", "关注校验没做完：网络或服务端没给结论", note)
+            }
+        }
+    }
+
+    /**
+     * 重新引导时清本机数据：激活身份、协议同意、待复核标记、校验结论、全部记录。
+     * 功能开关、主题这些偏好不在这里（那是"设置"，不是"引导数据"），由调用方决定要不要清。
+     */
+    fun wipe(context: Context) {
+        prefs(context).edit().clear().apply()
+        // 清完补一条，说明"这一天的数据是被重新引导清掉的"，免得记录凭空断掉
+        logEvent(context, "wipe", "重新引导：本机激活与协议记录已清空")
     }
 
     // ---------------------------------------------------------------- 关注校验
@@ -137,6 +245,12 @@ object DemuActivation {
      * @param fresh true 触发服务端抓取最新粉丝列表；false 只读快照（启动时静默复核用）。
      */
     fun verify(context: Context, identifier: String, fresh: Boolean = true): VerifyResult {
+        /* 每一条结论都先落到本机记录，再返回（状态页要看"什么时候失败、后来什么时候通过"） */
+        fun done(state: FollowState, uid: String?, name: String?, message: String? = null): VerifyResult {
+            recordCheck(context, state, message.orEmpty())
+            return VerifyResult(state, uid, name, message)
+        }
+
         val raw = identifier.trim()
         if (raw.isEmpty()) return VerifyResult(FollowState.UNKNOWN, null, null)
 
@@ -166,26 +280,26 @@ object DemuActivation {
             if (code == 429) {
                 val body = connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
                 val msg = runCatching { JSONObject(body).optString("message") }.getOrNull()
-                return VerifyResult(
+                return done(
                     FollowState.UNKNOWN, null, null,
                     msg?.takeIf { it.isNotBlank() } ?: "校验次数已用完，请稍后再试。",
                 )
             }
-            if (code != 200) return VerifyResult(FollowState.UNKNOWN, null, null)
+            if (code != 200) return done(FollowState.UNKNOWN, null, null)
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
             val serverNote = json.optString("message").takeIf { it.isNotBlank() }
             if (!json.optBoolean("known", false)) {
                 // 服务端还没抓过粉丝列表：不能据此拒绝用户
-                return VerifyResult(FollowState.UNKNOWN, null, null, serverNote)
+                return done(FollowState.UNKNOWN, null, null, serverNote)
             }
             val match = json.optJSONObject("match")
             val uid = match?.optString("uid")?.takeIf { it.isNotBlank() }
             val name = match?.optString("name")?.takeIf { it.isNotBlank() }
             val state = if (json.optBoolean("found", false)) FollowState.FOLLOWING else FollowState.NOT_FOLLOWING
-            VerifyResult(state, uid, name, serverNote)
+            done(state, uid, name, serverNote)
         } catch (_: Exception) {
-            VerifyResult(FollowState.UNKNOWN, null, null)
+            done(FollowState.UNKNOWN, null, null)
         } finally {
             connection?.disconnect()
         }

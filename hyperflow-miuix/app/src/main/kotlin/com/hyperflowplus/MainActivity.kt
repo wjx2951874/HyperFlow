@@ -161,6 +161,7 @@ fun HyperFlowApp() {
             MainHolder.onOpenLogs = { navigator.push(Route.Logs) }
             MainHolder.onOpenTheme = { navigator.push(Route.Theme) }
             MainHolder.onReopenOnboarding = { state.showOnboarding = true }
+            MainHolder.onOpenActivation = { navigator.push(Route.Activation) }
             MainHolder.onCheckUpdate = {
                 // V0.6.15：主动点击版本号 → 弹检测窗（checking→结果在窗内展示），
                 // 同时版本行状态同步（有新版橙字常驻 / 已是最新灰字）

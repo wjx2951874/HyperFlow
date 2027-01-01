@@ -20,6 +20,7 @@ import com.hyperflowplus.HFState
 import com.hyperflowplus.HyperFlowApp
 import com.hyperflowplus.ui.AuthSetupScreen
 import com.hyperflowplus.ui.EnvCheckScreen
+import com.hyperflowplus.ui.ActivationStatusScreen
 import com.hyperflowplus.ui.AgreementScreen
 import com.hyperflowplus.ui.LicensesScreen
 import com.hyperflowplus.ui.LogListScreen
@@ -118,6 +119,9 @@ fun AppNavigation() {
                 }
                 entry<Route.Agreement>(swipeDismiss = swipeBackDirection) {
                     AgreementScreen(onBack = { navigator.pop() })
+                }
+                entry<Route.Activation>(swipeDismiss = swipeBackDirection) {
+                    ActivationStatusScreen(onBack = { navigator.pop() })
                 }
                 entry<Route.Theme>(swipeDismiss = swipeBackDirection) {
                     ThemeSettingsScreen(HFState, onBack = { navigator.pop() })

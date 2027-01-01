@@ -319,6 +319,18 @@ object HFState {
         saveCfgLater()
     }
 
+    /**
+     * 重新引导时把"已看过引导"标记抹掉（两处都写：App 私有 prefs 与 cfg）。
+     *
+     * 只设 showOnboarding=true 是不够的 —— 那样当场能回引导页，但退出 App 再打开，
+     * 这个标记还在，又直接进主界面了。用户要的是真回到"第一次打开"。
+     */
+    fun clearFirstRun() {
+        runCatching { prefs?.edit()?.putBoolean("first_run_done", false)?.apply() }
+        cfg = JSONObject(cfg.toString()).put("first_run_done", false)
+        saveCfgLater()
+    }
+
     fun refreshArchive() {
         if (flow.isNotEmpty()) {
             // 触发 MessagesScreen 重组即可（flow 已是 state）

@@ -37,4 +37,8 @@ sealed interface Route : NavKey {
     /** 环境检测清单（beta19：从首页状态卡进入，逐项列作用域与功能依赖） */
     @Serializable
     data object EnvCheck : Route
+
+    /** 激活详情：绑定账号、最近校验、全部操作记录（设置页「激活状态」入口） */
+    @Serializable
+    data object Activation : Route
 }
