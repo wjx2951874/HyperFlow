@@ -8,6 +8,7 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.glass.GlassDropdownPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
 import androidx.compose.foundation.layout.heightIn
 import top.yukonga.miuix.kmp.material.GlassShadows
@@ -287,6 +288,9 @@ fun HfBubbleMenu(
                 },
                 anchorBounds = anchor,
                 backdrop = LocalGlassBackdrop.current,
+                // beta54：去掉面板默认那圈 bloom 描边 —— 在深灰气泡上它就是"一圈亮边方框"，
+                // 关掉后只留玻璃本体；alpha 略降让底下气泡透出来，不再像一块实心板。
+                visuals = GlassPopupDefaults.visuals(stroke = null, alpha = 0.90f),
             ) {
                 entries.forEach { entry ->
                     GlassPopupItem(
