@@ -52,3 +52,21 @@ CREATE TABLE products (key TEXT PRIMARY KEY, label TEXT NOT NULL, note TEXT, sor
 ### 历史酷安模块（hookmod）
 
 `hook` 那 5376 条事件来自一个注入 `com.coolapk.market` 的 Xposed 模块（原始记录里带 `process=com.coolapk.market`、模块版本 1.8），既不是 HyperFlow 也不是 Demu提权，且全部没有 uid/昵称，因此单列成 `hookmod`，避免污染提权统计。
+
+## 列表页筛选与搜索
+
+后台的「事件 / 设备 / 用户」三个列表页共用一套筛选控件，筛选状态各自独立、互不干扰：
+
+| 页面 | 可选条件 |
+|---|---|
+| 事件 | 时间范围 · 服务 · 行为 · 机型 · 版本 · 关键词 |
+| 设备 | 时间范围 · 服务 · 机型 · 系统 · 版本 · 关键词 |
+| 用户 | 时间范围 · 服务 · 关键词（UID / 昵称） |
+
+要点：
+
+- 下拉候选项由 `facets()` 按「当前服务 + 时间范围」收窄后返回，但**不按自身维度收窄**，所以选完某项不会把自己锁死成唯一值。
+- 筛选不会重置滚动位置，也不会把下拉回弹到第一项（`setF` 里保存 `scrollTop`、`syncF` 回填控件值）。
+- 机型口径有两套，别混：`devices.model` 是纯机型代号（如 `V2425A`）；`events.device_id` 历史上存的是 `"Xiaomi V2425A"` 这种带品牌前缀的设备名，所以事件页筛机型走 `device_id LIKE '% <机型>'`，候选值从后缀里切。
+- 用户列表把 `events` 与 `devices` 两个来源 UNION 后按账户聚合。只读 `devices` 会漏人（实测 92 vs 135），因为部分客户端只有事件上报没落设备行。
+
