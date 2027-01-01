@@ -276,6 +276,9 @@ echo ==END""") }.getOrNull()
         }.isSuccess
     }
     val needTrust = state.cfg.optBoolean("silent_auth", false) && trustPkgExists
+    // beta17：功能开着、但它依赖的服务这台机根本没有 → 别让用户去勾一个不存在的项，
+    // 直接告诉他"关掉这个功能就行"。这是用户明确要的处理方式。
+    val trustBlocked = state.cfg.optBoolean("silent_auth", false) && !trustPkgExists
     // 1.2.0-beta5：LSPosed 的 service.scope 快照可能滞后（绑定瞬间取值 + shell 读取多路径差异），
     // 出现"用户明明勾了、界面仍说没勾"。注入证据（envScope 来自 system_server/milink 进程 maps
     // 命中，只有真注入才会命中）是更强的证据，任一成立即视为就绪。
@@ -585,7 +588,7 @@ echo ==END""") }.getOrNull()
                         EnvItemRow("Root 环境", rootEnvOk, "已授予（KernelSU/Magisk/APatch）" to "未授予 Root 权限", GuideType.ROOT) { solveItem = "Root 环境" to GuideType.ROOT }
                         EnvItemRow3("LSPosed 模块", lspModuleState, Triple("已启用 + 推荐作用域就绪", missingScopeHint, "未连接 LSPosed（模块未启用）"), GuideType.LSPOSED) { solveItem = "LSPosed 模块" to GuideType.LSPOSED }
                         EnvItemRow("小米互联服务", milinkOk, "服务正常" to "未安装小米互联服务", GuideType.MILINK) { solveItem = "小米互联服务" to GuideType.MILINK }
-                        if (lspModuleState == 1) {
+                        if (lspModuleState == 1 && !trustBlocked) {
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "已经勾选过还是这样？「系统框架」和「信任服务」勾选后需要重启手机才会生效，" +
@@ -593,6 +596,23 @@ echo ==END""") }.getOrNull()
                                 style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.5f)
                             )
+                        }
+                        // beta17：本机没有信任服务时，不要求他去勾，直接让他把妙享直通关掉
+                        if (trustBlocked) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "妙享直通要用系统的「信任服务」，这台手机没有这项 " +
+                                        "→ 把妙享直通关掉就行，其它功能不受影响。",
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = {
+                                    state.set("silent_auth", false)
+                                    detect()
+                                }) { Text("关掉") }
+                            }
                         }
                     }
                 }
