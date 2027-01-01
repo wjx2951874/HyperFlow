@@ -61,6 +61,7 @@ export default {
     if (path === '/api/admin/devices') return withUser(req, env, (u) => devices(env, url, u));
     if (path === '/api/admin/events') return withUser(req, env, (u) => events(env, url, u));
     if (path === '/api/admin/products') return withUser(req, env, (u) => products(env, u));
+    if (path === '/api/admin/dashboard') return withUser(req, env, (u) => dashboard(env, url, u));
     if (path === '/api/admin/users') return withUser(req, env, (u) => endUsers(env, url, u));
     if (path === '/api/admin/user') return withUser(req, env, (u) => userDetail(env, url, u));
     if (path === '/api/admin/fans') return withUser(req, env, (u) => fansList(env, url, u));
@@ -70,7 +71,7 @@ export default {
     if (path === '/api/admin/product/save' && req.method === 'POST')
       return withUser(req, env, (u) => productSave(req, env, u));
 
-    if (path === '/admin' || path === '/') return html();
+    if (path === '/admin' || path === '/') return html(req, env);
     return json({ ok: false, error: 'not found' }, 404);
   },
 };
@@ -532,31 +533,45 @@ function scopeProducts(u) {
   return p.split(',').map((x) => x.trim()).filter(Boolean);
 }
 
-async function products(env, u) {
-  const r = await env.DB.prepare(
-    `SELECT p.product AS product,
-            (SELECT COUNT(*) FROM events e WHERE e.product = p.product) AS events,
-            (SELECT COUNT(DISTINCT NULLIF(e.uid,'')) FROM events e WHERE e.product = p.product) AS users,
-            (SELECT COUNT(DISTINCT NULLIF(e.device_id,'')) FROM events e WHERE e.product = p.product) AS evdev,
-            (SELECT MAX(e.ts) FROM events e WHERE e.product = p.product) AS last_seen
-     FROM (SELECT product FROM events UNION SELECT product FROM devices) p
-     ORDER BY events DESC`
-  ).all();
-  const d = await env.DB.prepare(
-    `SELECT product, COUNT(*) AS devices FROM devices GROUP BY product`
-  ).all();
+async function productsData(env, u) {
+  const [r, d] = await Promise.all([
+    env.DB.prepare(
+      `SELECT p.product AS product,
+              (SELECT COUNT(*) FROM events e WHERE e.product = p.product) AS events,
+              (SELECT COUNT(DISTINCT NULLIF(e.uid,'')) FROM events e WHERE e.product = p.product) AS users,
+              (SELECT COUNT(DISTINCT NULLIF(e.device_id,'')) FROM events e WHERE e.product = p.product) AS evdev,
+              (SELECT MAX(e.ts) FROM events e WHERE e.product = p.product) AS last_seen
+       FROM (SELECT product FROM events UNION SELECT product FROM devices) p
+       ORDER BY events DESC`
+    ).all(),
+    env.DB.prepare(`SELECT product, COUNT(*) AS devices FROM devices GROUP BY product`).all(),
+  ]);
   const dm = {};
   for (const x of d.results || []) dm[x.product] = x.devices;
   const allow = scopeProducts(u);
   const labels = await prodLabels(env);
-  const rows = (r.results || [])
+  return (r.results || [])
     .filter((x) => !allow || allow.includes(x.product))
     .map((x) => ({
       ...x,
       devices: Math.max(Number(x.evdev) || 0, dm[x.product] || 0),
       label: labels[x.product] || x.product,
     }));
-  return json({ ok: true, products: rows });
+}
+
+async function products(env, u) {
+  return json({ ok: true, products: await productsData(env, u) });
+}
+
+// 首屏一次性返回：登录态 + 产品列表 + 总平台概览，省掉串行往返
+async function dashboard(env, url, u) {
+  const [ps, ov] = await Promise.all([productsData(env, u), overviewData(env, url, u)]);
+  return json({
+    ok: true,
+    user: { username: u.username, display: u.display || u.username, role: u.role, is_admin: u.role === 'super' },
+    products: ps,
+    overview: ov,
+  });
 }
 
 async function productSave(req, env, u) {
@@ -580,7 +595,7 @@ async function productSave(req, env, u) {
   return json({ ok: true });
 }
 
-async function overview(env, url, u) {
+async function overviewData(env, url, u) {
   let p = url.searchParams.get('product') || '';
   const range = url.searchParams.get('range') || 'all';
   const allow = scopeProducts(u);
@@ -662,8 +677,7 @@ async function overview(env, url, u) {
     .filter((x) => !allowAll || allowAll.includes(x.product))
     .map((x) => ({ ...x, label: lb2[x.product] || x.product }));
 
-  return json({
-    ok: true,
+  return {
     product: p || 'all',
     range,
     totals: merged,
@@ -673,7 +687,11 @@ async function overview(env, url, u) {
     daily: (daily.results || []).reverse(),
     events: evtypes.results || [],
     compare,
-  });
+  };
+}
+
+async function overview(env, url, u) {
+  return json({ ok: true, ...(await overviewData(env, url, u)) });
 }
 
 async function devices(env, url, u) {
@@ -833,8 +851,24 @@ async function userDetail(env, url, u) {
 }
 
 /* ---------------- 页面 ---------------- */
-function html() {
-  return new Response(PAGE, {
+async function html(req, env) {
+  // 已登录时把首屏数据直接内联进 HTML，手机跨洋访问只跑一次往返
+  let inline = '';
+  try {
+    const u = await currentUser(req, env);
+    if (u) {
+      const url = new URL(req.url);
+      const [ps, ov] = await Promise.all([productsData(env, u), overviewData(env, url, u)]);
+      const payload = {
+        user: { username: u.username, display: u.display || u.username, role: u.role, is_admin: u.role === 'super' },
+        products: ps,
+        overview: ov,
+        at: Date.now(),
+      };
+      inline = `<script>window.__DASH__=${JSON.stringify(payload).replace(/</g, '\\u003c')};</script>`;
+    }
+  } catch {}
+  return new Response(PAGE.replace('</head>', inline + '</head>'), {
     headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
   });
 }
@@ -890,7 +924,7 @@ button.mini{width:auto;padding:6px 10px;font-size:12px;border-radius:9px;margin-
 <div class="wrap" id="app"><div class="sub" style="margin-top:40vh;text-align:center">加载中…</div></div>
 <script>
 const $=s=>document.querySelector(s);
-let ME=null, PRODUCT='', VIEW='overview', USERKEY='', UF={product:'',event:'',version:'',model:'',range:'',q:''}, RANGE='';
+let ME=null, PRODUCT='', VIEW='overview', USERKEY='', UF={product:'',event:'',version:'',model:'',range:'',q:''}, RANGE='', DASH=null;
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function fmt(ts){if(!ts)return '-';const d=new Date(ts);const p=n=>String(n).padStart(2,'0');return p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
@@ -953,7 +987,13 @@ async function savePwd(){
   alert('密码已更新，请重新登录'); location.reload();
 }
 async function boot(){
-  if(!ME){try{const d=await api('/api/auth/me');ME=d.user}catch(e){return}}
+  if(!DASH && window.__DASH__){ DASH=window.__DASH__; ME=DASH.user; }
+  if(!DASH){
+    try{
+      const d=await api('/api/admin/dashboard');
+      ME=d.user; DASH=d; DASH.at=Date.now();
+    }catch(e){return}
+  }
   await render();
 }
 async function render(){
@@ -967,14 +1007,15 @@ async function render(){
 }
 
 async function renderOverview(){
-  const ps=await api('/api/admin/products');
+  const fresh = DASH && !PRODUCT && !RANGE && (Date.now() - DASH.at < 30000);
+  const ps = fresh ? { products: DASH.products } : await api('/api/admin/products');
   const bar=\`<div class="tabs" style="margin-top:0">
     <div class="tab \${PRODUCT?'':'on'}" onclick="PRODUCT='';renderOverview()">总平台</div>
     \${(ps.products||[]).map(p=>\`<div class="tab \${PRODUCT===p.product?'on':''}" onclick="PRODUCT='\${p.product}';renderOverview()">\${esc(p.label)} · \${p.events}</div>\`).join('')}
     \${ME&&ME.is_admin?'<div class="tab" onclick="editProduct()" style="margin-left:auto">＋ 产品</div>':''}
   </div>\`;
   const q='?range='+encodeURIComponent(RANGE||'all')+(PRODUCT?('&product='+encodeURIComponent(PRODUCT)):'');
-  const d=await api('/api/admin/overview'+q);
+  const d = fresh ? DASH.overview : await api('/api/admin/overview'+q);
   const t=d.totals||{};
   const maxD=Math.max(1,...(d.daily||[]).map(x=>x.c));
   const maxC=Math.max(1,...(d.compare||[]).map(x=>x.events));
