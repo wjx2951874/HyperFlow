@@ -2,7 +2,6 @@ package com.hyperflowplus.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,15 +124,15 @@ fun ConfirmDialog(
             Spacer(Modifier.height(12.dp))
         }
         if (singleConfirmText != null) {
-            // 单按钮模式：右侧确认位（HyperOS 弹窗确认位；confirmDanger 时红色）
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Button(
-                    onClick = { fire() },
-                    colors = confirmColors,
-                    modifier = Modifier.width(112.dp)
-                ) {
-                    Text(singleConfirmText)
-                }
+            // 单按钮模式：整行一个按钮、文字居中。
+            // beta47：原来是 112dp 缩在右下角（用户："往中间一倒就行，不要这样"），
+            // 只有一个按钮时右下角那种窄块看着像没排完，横跨整行更像系统弹窗的收尾。
+            Button(
+                onClick = { fire() },
+                colors = confirmColors,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(singleConfirmText)
             }
         } else {
             Row(Modifier.fillMaxWidth()) {
@@ -173,8 +172,9 @@ fun CannotDeleteDialog(
     ConfirmDialog(
         show = show,
         title = "无法删除",
-        content = "当前选中的消息是小米实时读到的，删不了。\n\n" +
-            "小米互联弹窗里的这类消息也一样，只能在系统短信里处理。",
+        content = "当前选中的消息是小米互联从手机实时同步过来的，本地没有存原件，" +
+            "所以这边删不掉。\n\n" +
+            "它就是手机上那条短信的镜像，这边没有可删的第二份，系统短信里也是同一条。",
         singleConfirmText = "知道了",
         onDismiss = onDismiss
     )
