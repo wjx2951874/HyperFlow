@@ -218,7 +218,9 @@ fun OnboardingScreen(state: HFState) {
                 message = ""
                 busy = true
                 scope.launch {
-                    val r = withContext(Dispatchers.IO) { DemuActivation.verify(context, who) }
+                    val r = withContext(Dispatchers.IO) {
+                        DemuActivation.verify(context, who, source = "激活时", forceLog = true)
+                    }
                     busy = false
                     when (r.state) {
                         DemuActivation.FollowState.FOLLOWING -> {

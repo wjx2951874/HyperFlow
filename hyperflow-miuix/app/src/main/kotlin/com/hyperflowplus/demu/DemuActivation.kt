@@ -98,7 +98,16 @@ object DemuActivation {
         clearPending(context)
         event(context, "activate")
         val uidText = coolapkUid(context)?.let { "UID $it" } ?: nickname
-        logEvent(context, "activate", "激活成功", uidText)
+        logEvent(
+            context, "activate", "激活成功", uidText,
+            extra = linkedMapOf(
+                "name" to nickname,
+                "uid" to (coolapkUid(context) ?: ""),
+                "model" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                "os" to "Android ${android.os.Build.VERSION.RELEASE}",
+                "agreement" to AGREEMENT_VERSION,
+            )
+        )
     }
 
     /** 校验时网络不通：先放行，下次联网再复核（不能因为没信号把人挡死）。 */
@@ -117,7 +126,14 @@ object DemuActivation {
     fun deactivate(context: Context) {
         val who = listOfNotNull(coolapkName(context), coolapkUid(context)?.let { "UID $it" })
             .joinToString(" · ")
-        logEvent(context, "deactivate", "手动取消激活", who)
+        logEvent(
+            context, "deactivate", "手动取消激活", who,
+            extra = linkedMapOf(
+                "name" to (coolapkName(context) ?: ""),
+                "uid" to (coolapkUid(context) ?: ""),
+                "at" to (activatedAt(context) ?: ""),
+            )
+        )
         prefs(context).edit()
             .remove(KEY_NAME)
             .remove(KEY_UID)
@@ -137,6 +153,8 @@ object DemuActivation {
         val kind: String,
         val title: String,
         val note: String = "",
+        /** 这次记录当时的现场：账号、UID、触发方式、服务端原话…… 详情页逐行铺开 */
+        val extra: Map<String, String> = emptyMap(),
     )
 
     /** 最近一次关注校验的结论（状态页顶部那行用） */
@@ -171,29 +189,49 @@ object DemuActivation {
         val out = ArrayList<ActivationEvent>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
+            val extraObj = o.optJSONObject("extra")
+            val extra = LinkedHashMap<String, String>()
+            if (extraObj != null) {
+                val it = extraObj.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    extraObj.optString(k).takeIf { v -> v.isNotBlank() }?.let { v -> extra[k] = v }
+                }
+            }
             out.add(
                 ActivationEvent(
                     at = o.optString("at"),
                     kind = o.optString("kind"),
                     title = o.optString("title"),
                     note = o.optString("note"),
+                    extra = extra,
                 )
             )
         }
         return out
     }
 
-    fun logEvent(context: Context, kind: String, title: String, note: String = "") {
+    fun logEvent(
+        context: Context,
+        kind: String,
+        title: String,
+        note: String = "",
+        extra: Map<String, String> = emptyMap(),
+    ) {
         val arr = runCatching {
             JSONArray(prefs(context).getString(KEY_LOG, "[]") ?: "[]")
         }.getOrDefault(JSONArray())
-        arr.put(
-            JSONObject()
-                .put("at", now())
-                .put("kind", kind)
-                .put("title", title)
-                .put("note", note)
-        )
+        val obj = JSONObject()
+            .put("at", now())
+            .put("kind", kind)
+            .put("title", title)
+            .put("note", note)
+        if (extra.isNotEmpty()) {
+            val e = JSONObject()
+            extra.forEach { (k, v) -> if (v.isNotBlank()) e.put(k, v) }
+            obj.put("extra", e)
+        }
+        arr.put(obj)
         val keep = JSONArray()
         val from = (arr.length() - LOG_LIMIT).coerceAtLeast(0)
         for (i in from until arr.length()) keep.put(arr.get(i))
@@ -212,22 +250,39 @@ object DemuActivation {
      * 每次关注校验都落到本机：时间 + 结论。
      * 只有结论跟上次不一样时才补一条事件 —— 否则每次启动都写一行，记录会被刷满。
      */
-    private fun recordCheck(context: Context, state: FollowState, note: String) {
+    private fun recordCheck(
+        context: Context,
+        state: FollowState,
+        note: String,
+        source: String,
+        whoName: String? = null,
+        whoUid: String? = null,
+        force: Boolean = false,
+    ) {
         val prev = prefs(context).getString(KEY_CHECK_STATE, null)
         prefs(context).edit()
             .putString(KEY_CHECK_AT, now())
             .putString(KEY_CHECK_STATE, state.name)
             .putString(KEY_CHECK_NOTE, note)
             .apply()
-        if (prev != state.name) {
-            when (state) {
-                FollowState.FOLLOWING ->
-                    logEvent(context, "check_ok", "关注校验通过", note)
-                FollowState.NOT_FOLLOWING ->
-                    logEvent(context, "check_fail", "关注校验未通过：粉丝名单里查不到这个账号", note)
-                FollowState.UNKNOWN ->
-                    logEvent(context, "check_unknown", "关注校验没做完：网络或服务端没给结论", note)
-            }
+
+        /* 结论没变默认不记，免得每次冷启动都写一行把记录刷满；
+         * 但"手动校验"这种用户自己按的，一律留痕 —— 他按了就得看到结果。 */
+        if (prev == state.name && !force) return
+
+        val extra = linkedMapOf(
+            "source" to source,
+            "name" to (whoName ?: coolapkName(context) ?: ""),
+            "uid" to (whoUid ?: coolapkUid(context) ?: ""),
+        )
+        if (prev != null && prev == state.name) extra["repeat"] = "与上次结论相同，手动复验"
+        when (state) {
+            FollowState.FOLLOWING ->
+                logEvent(context, "check_ok", "关注校验通过", note, extra)
+            FollowState.NOT_FOLLOWING ->
+                logEvent(context, "check_fail", "关注校验未通过：粉丝名单里查不到这个账号", note, extra)
+            FollowState.UNKNOWN ->
+                logEvent(context, "check_unknown", "关注校验没做完：网络或服务端没给结论", note, extra)
         }
     }
 
@@ -257,10 +312,16 @@ object DemuActivation {
      *
      * @param fresh true 触发服务端抓取最新粉丝列表；false 只读快照（启动时静默复核用）。
      */
-    fun verify(context: Context, identifier: String, fresh: Boolean = true): VerifyResult {
+    fun verify(
+        context: Context,
+        identifier: String,
+        fresh: Boolean = true,
+        source: String = "手动校验",
+        forceLog: Boolean = false,
+    ): VerifyResult {
         /* 每一条结论都先落到本机记录，再返回（状态页要看"什么时候失败、后来什么时候通过"） */
         fun done(state: FollowState, uid: String?, name: String?, message: String? = null): VerifyResult {
-            recordCheck(context, state, message.orEmpty())
+            recordCheck(context, state, message.orEmpty(), source, name, uid, forceLog)
             return VerifyResult(state, uid, name, message)
         }
 
@@ -324,8 +385,10 @@ object DemuActivation {
      */
     fun recheck(context: Context): VerifyResult {
         val stored = coolapkUid(context) ?: coolapkName(context) ?: return VerifyResult(FollowState.UNKNOWN, null, null)
-        val quick = verify(context, stored, fresh = false)
-        return if (quick.state == FollowState.NOT_FOLLOWING) verify(context, stored, fresh = true) else quick
+        val quick = verify(context, stored, fresh = false, source = "启动复核")
+        return if (quick.state == FollowState.NOT_FOLLOWING) {
+            verify(context, stored, fresh = true, source = "启动复核（快照显示已取关，强制复抓）")
+        } else quick
     }
 
     // ---------------------------------------------------------------- 使用统计

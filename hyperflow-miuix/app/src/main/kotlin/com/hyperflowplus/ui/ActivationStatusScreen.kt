@@ -1,10 +1,12 @@
 package com.hyperflowplus.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,16 +18,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hyperflowplus.demu.DemuActivation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -39,29 +46,76 @@ import java.util.Locale
 private val CWarn = Color(0xFFFF9500)
 
 /**
- * 激活详情页：这台机器绑的是哪个酷安账号、什么时候激活的、最近一次关注校验是什么结论，
- * 下面按时间倒序列出全部记录（包括中途失败、后来又通过的那几次）。
+ * 激活状态页：这台机器绑着谁、什么时候绑的、验过几次、成没成，以及全部操作记录。
  *
- * 为什么单开一页而不是在设置里塞几行了事：这里的核心是"过程"，
- * 一次失败、一次重试、一次通过都是独立事实，挤在设置页一行摘要里就只剩最后一次结果，
- * 用户没法判断"到底是没网还是真取关了"。
+ * 记录不是"最后一条结论"，而是连着的过程：一次失败、一次手动复验、一次后来通过，
+ * 都是独立事实。所以每条都带当时的现场（账号、触发方式、服务端原话），
+ * 取消激活之后再回来看，也还能认出"当时是谁、因为什么掉的"。
  *
- * 数据全部来自本机（DemuActivation 的 prefs），不联网、不上报。
+ * 数据全部来自本机 prefs，不联网、不上报。
  */
 @Composable
 fun ActivationStatusScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
 
-    /* 每次进页面重读一次：从引导页激活完返回、或者在外面取消激活，回来看到的必须是最新状态 */
+    /* 每次进页面、每次动作后都重读：从引导页激活完返回、在外面取消激活，看到的都得是最新的 */
     var refresh by remember { mutableStateOf(0) }
+    var checking by remember { mutableStateOf(false) }
+    var checkMsg by remember { mutableStateOf("") }
+    var showDeactivate by remember { mutableStateOf(false) }
+
     val activated = remember(refresh) { DemuActivation.isActivated(ctx) }
     val name = remember(refresh) { DemuActivation.coolapkName(ctx) }
     val uid = remember(refresh) { DemuActivation.coolapkUid(ctx) }
     val at = remember(refresh) { DemuActivation.activatedAt(ctx) }
     val pending = remember(refresh) { DemuActivation.pendingName(ctx) }
     val last = remember(refresh) { DemuActivation.lastCheck(ctx) }
+    val everActivated = remember(refresh) { DemuActivation.everActivated(ctx) }
     val events = remember(refresh) { DemuActivation.events(ctx).asReversed() }
-    var showDeactivate by remember { mutableStateOf(false) }
+
+    /* 全量统计（含取消激活之后的失败校验：那也是事实，不能因为当前未激活就不算） */
+    val stats = remember(refresh) {
+        val checks = events.filter { it.kind.startsWith("check_") }
+        val ok = checks.count { it.kind == "check_ok" }
+        val fail = checks.count { it.kind == "check_fail" }
+        val unknown = checks.count { it.kind == "check_unknown" }
+        val firstAt = events.filter { it.kind == "activate" }.lastOrNull()?.at
+        val binds = events
+            .filter { it.kind == "activate" || it.kind == "deactivate" }
+            .mapNotNull { e ->
+                val n = e.extra["name"].orEmpty()
+                val u = e.extra["uid"].orEmpty()
+                if (n.isBlank() && u.isBlank()) null else n to u
+            }
+            .distinct()
+        CheckStats(checks.size, ok, fail, unknown, firstAt, binds)
+    }
+
+    fun runCheck() {
+        if (checking) return
+        checking = true
+        checkMsg = ""
+        scope.launch {
+            val who = DemuActivation.coolapkUid(ctx) ?: DemuActivation.coolapkName(ctx)
+            val r = if (who == null) {
+                DemuActivation.VerifyResult(DemuActivation.FollowState.UNKNOWN, null, null, "本机没有绑定的账号")
+            } else {
+                withContext(Dispatchers.IO) {
+                    DemuActivation.verify(ctx, who, fresh = true, source = "手动校验", forceLog = true)
+                }
+            }
+            checking = false
+            checkMsg = when (r.state) {
+                DemuActivation.FollowState.FOLLOWING -> "校验通过：这个账号仍关注作者"
+                DemuActivation.FollowState.NOT_FOLLOWING -> "校验未通过：粉丝名单里查不到这个账号"
+                DemuActivation.FollowState.UNKNOWN ->
+                    r.message?.takeIf { it.isNotBlank() } ?: "没得出结论，可能是网络或服务端没给数据"
+            }
+            refresh++
+        }
+    }
 
     KsuPage(
         title = "激活状态",
@@ -69,6 +123,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
         largeTitle = "激活状态",
         subtitle = "绑的是谁，什么时候验过，都在这"
     ) {
+        /* ---------- 绑定账号 ---------- */
         item(key = "who") {
             Card(
                 Modifier
@@ -78,45 +133,70 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = if (activated) (name ?: "已激活") else "未激活",
+                            text = when {
+                                activated -> name ?: "已激活"
+                                everActivated -> "已取消绑定"
+                                else -> "未激活"
+                            },
                             style = MiuixTheme.textStyles.title4,
                             color = MiuixTheme.colorScheme.onSurface
                         )
                         Spacer(Modifier.size(10.dp))
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (activated) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                    else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                                )
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = if (activated) "已绑定" else "无绑定",
-                                fontSize = 10.5.sp,
-                                color = if (activated) MiuixTheme.colorScheme.primary
-                                else MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            )
-                        }
+                        Pill(
+                            text = when {
+                                activated -> "已绑定"
+                                everActivated -> "有历史记录"
+                                else -> "无绑定"
+                            },
+                            positive = activated,
+                        )
                     }
-                    Spacer(Modifier.height(8.dp))
+
                     if (activated) {
                         InfoLine("酷安 UID", uid ?: "未记录（当时只填了昵称）")
                         InfoLine("激活时间", fmtTime(at))
+                        if (stats.firstAt != null && stats.firstAt != at) {
+                            InfoLine("本机首次激活", fmtTime(stats.firstAt))
+                        }
+                        if (!uid.isNullOrBlank()) {
+                            Text(
+                                text = "查看酷安主页",
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(top = 8.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        runCatching {
+                                            uriHandler.openUri("https://www.coolapk.com/u/$uid")
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp)
+                            )
+                        }
+                    } else if (everActivated) {
+                        Text(
+                            text = "这台机器激活过，但当前没有绑定账号（取消激活或校验失效）。" +
+                                    "记录还都在下面，重新激活会接着往下记。",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
                     } else {
                         Text(
-                            text = "这台机器还没有绑定账号，App 会停在引导页要求激活。",
+                            text = "这台机器从来没有激活过，App 会停在引导页要求激活，没有跳过的口子。",
                             style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(top = 8.dp)
                         )
                     }
                 }
             }
         }
 
-        item(key = "check") {
-            SmallTitle("最近一次关注校验")
+        /* ---------- 校验概览 ---------- */
+        item(key = "checkSummary") {
+            SmallTitle("关注校验")
             Card(
                 Modifier
                     .fillMaxWidth()
@@ -126,7 +206,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                     val l = last
                     if (l == null) {
                         Text(
-                            text = "还没校验过。激活时、以及每次启动都会自动验一次。",
+                            text = "还没校验过。激活时、以及每次启动都会自动验一次，也可以点下面的「立即校验」。",
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
@@ -134,9 +214,9 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = when (l.state) {
-                                    DemuActivation.FollowState.FOLLOWING -> "通过"
-                                    DemuActivation.FollowState.NOT_FOLLOWING -> "未通过"
-                                    DemuActivation.FollowState.UNKNOWN -> "没得出结论"
+                                    DemuActivation.FollowState.FOLLOWING -> "最近通过"
+                                    DemuActivation.FollowState.NOT_FOLLOWING -> "最近未通过"
+                                    DemuActivation.FollowState.UNKNOWN -> "最近没结论"
                                 },
                                 style = MiuixTheme.textStyles.body1,
                                 fontWeight = FontWeight.SemiBold,
@@ -162,20 +242,91 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                             )
                         }
                     }
+
+                    /* 累计：失败过几次、后来又通过过几次，一眼看得出来 */
+                    if (stats.total > 0) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            StatCell("共校验", stats.total.toString())
+                            StatCell("通过", stats.ok.toString(), MiuixTheme.colorScheme.primary)
+                            StatCell("未通过", stats.fail.toString(), MiuixTheme.colorScheme.error)
+                            StatCell("没结论", stats.unknown.toString(), CWarn)
+                        }
+                    }
+
                     if (pending != null) {
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "本机现在是「离线放行」状态：上次校验没拿到结论，先放行使用，" +
-                                    "下次联网会再验一次。",
+                            text = "本机现在是「离线放行」：上次校验没拿到结论，先放行使用，下次联网会再验一次。",
                             style = MiuixTheme.textStyles.footnote1,
                             color = CWarn
                         )
+                    }
+
+                    if (checkMsg.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = checkMsg,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { runCheck() },
+                        enabled = !checking && (activated || everActivated),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        colors = ButtonDefaults.buttonColors()
+                    ) {
+                        Text(if (checking) "正在校验" else "立即校验一次")
                     }
                 }
             }
         }
 
-        item(key = "logTitle") { SmallTitle("操作记录") }
+        /* ---------- 历史绑定账号 ---------- */
+        if (stats.binds.size > 1) {
+            item(key = "bindings") {
+                SmallTitle("本机绑定过的账号")
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        stats.binds.forEach { (n, u) ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = n.ifBlank { "未记录昵称" },
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = if (u.isBlank()) "UID 未记录" else "UID $u",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        /* ---------- 操作记录 ---------- */
+        item(key = "logTitle") { SmallTitle("操作记录（${events.size} 条）") }
         if (events.isEmpty()) {
             item(key = "logEmpty") {
                 Card(
@@ -184,7 +335,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                         .padding(horizontal = 12.dp)
                 ) {
                     Text(
-                        text = "还没有记录。激活、校验、取消激活这些动作都会记在这里。",
+                        text = "还没有记录。激活、每次校验、取消激活、跳过、重新引导都会记在这里。",
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(16.dp)
@@ -205,6 +356,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
             }
         }
 
+        /* ---------- 动作 ---------- */
         item(key = "actions") {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) {
                 if (activated) {
@@ -221,7 +373,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                         Text("取消激活")
                     }
                     Text(
-                        text = "取消后本机会退回引导页，要重新激活才能用。",
+                        text = "取消后本机会退回引导页，需要重新激活才能用；记录不会删。",
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(start = 4.dp, top = 8.dp)
@@ -234,40 +386,85 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                             .height(46.dp),
                         colors = ButtonDefaults.buttonColorsPrimary()
                     ) {
-                        Text("去激活")
+                        Text(if (everActivated) "重新激活" else "去激活")
                     }
                 }
             }
         }
     }
 
+    /* 取消激活的二次确认。这里的 KsuPage 显式关掉了 Scaffold 的 popupHost，
+     * 所以不能用页面内的 HyperDialog（点了不会有任何反应）—— 换成独立窗口的 ConfirmDialog，
+     * 顺便用 5 秒倒计时挡一下误触。 */
     if (showDeactivate) {
-        HyperDialog(
+        ConfirmDialog(
             show = showDeactivate,
             title = "取消激活",
+            content = "取消后本机激活标记会被清除，App 退回引导页，需要重新激活才能使用；" +
+                    "同时停止向服务器上报任何设备信息。\n" +
+                    "本机这条「取消激活」会留在操作记录里，包括当时的账号和时间；" +
+                    "服务端已上传的历史需要删除请酷安私信 @翰德姆。\n" +
+                    "为避免误触，请等待 5 秒后点击确定。",
+            countdownSec = 5,
+            confirmText = "确认取消激活",
+            confirmDanger = true,
+            onConfirm = {
+                showDeactivate = false
+                DemuActivation.deactivate(ctx)
+                refresh++
+                onBack()
+                MainHolder.onReopenOnboarding()
+            },
             onDismiss = { showDeactivate = false }
-        ) {
-            Text(
-                "取消后本机激活标记会被清除，App 会退回引导页、需要重新激活才能使用，" +
-                        "同时停止向服务器上报任何设备信息。\n" +
-                        "本机这条「取消激活」的操作会留在上面的记录里；服务端已上传的历史记录不会随之删除，" +
-                        "需要删除请酷安私信 @翰德姆。",
-                color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                modifier = Modifier.padding(bottom = 20.dp)
+        )
+    }
+}
+
+private data class CheckStats(
+    val total: Int,
+    val ok: Int,
+    val fail: Int,
+    val unknown: Int,
+    val firstAt: String?,
+    val binds: List<Pair<String, String>>,
+)
+
+@Composable
+private fun Pill(text: String, positive: Boolean) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                if (positive) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
             )
-            Button(
-                onClick = {
-                    DemuActivation.deactivate(ctx)
-                    showDeactivate = false
-                    refresh++
-                    onBack()
-                    MainHolder.onReopenOnboarding()
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("确认取消激活")
-            }
-        }
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            fontSize = 10.5.sp,
+            color = if (positive) MiuixTheme.colorScheme.primary
+            else MiuixTheme.colorScheme.onSurfaceVariantSummary
+        )
+    }
+}
+
+/** 四格统计：数字大、标签小 */
+@Composable
+private fun RowScope.StatCell(label: String, value: String, color: Color? = null) {
+    Column(Modifier.weight(1f)) {
+        Text(
+            text = value,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = color ?: MiuixTheme.colorScheme.onSurface
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(top = 1.dp)
+        )
     }
 }
 
@@ -292,13 +489,19 @@ private fun InfoLine(label: String, value: String) {
     }
 }
 
-/** 一条记录：左边按性质着色的小圆点 + 标题/说明 + 右边时间 */
+/**
+ * 一条记录：左边按性质着色的圆点 + 标题 + 当时的现场（账号/触发方式/机型…）+ 右边时间。
+ * 现场字段逐行铺开，不再压成一句 note。
+ */
 @Composable
 private fun EventRow(e: DemuActivation.ActivationEvent) {
     val dot = when (e.kind) {
-        "activate", "check_ok" -> MiuixTheme.colorScheme.primary
+        "activate" -> MiuixTheme.colorScheme.primary
+        "check_ok" -> MiuixTheme.colorScheme.primary
         "check_fail" -> MiuixTheme.colorScheme.error
         "check_unknown" -> CWarn
+        "deactivate" -> MiuixTheme.colorScheme.error.copy(alpha = 0.55f)
+        "skip_activation" -> CWarn
         else -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f)
     }
     Row(
@@ -327,6 +530,26 @@ private fun EventRow(e: DemuActivation.ActivationEvent) {
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 3.dp)
+                )
+            }
+            /* 现场：只显示有内容的字段 */
+            e.extra.forEach { (k, v) ->
+                val text = when (k) {
+                    "at" -> "当时的激活时间 " + fmtTime(v)
+                    "name" -> "账号 $v"
+                    "uid" -> "UID $v"
+                    "source" -> "触发方式 $v"
+                    "model" -> "机型 $v"
+                    "os" -> "系统 $v"
+                    "agreement" -> "协议版本 v$v"
+                    "repeat" -> v
+                    else -> "$k $v"
+                }
+                Text(
+                    text = text,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
         }
