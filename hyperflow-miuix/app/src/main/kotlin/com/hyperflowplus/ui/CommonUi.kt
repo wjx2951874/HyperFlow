@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -98,6 +99,37 @@ fun HfGlassMenu(
         )
     }
 }
+/**
+ * 长按整行弹出的玻璃菜单：锚点贴在该行顶部、无图标按钮。
+ * 用法：外层 Box 里与内容行并列放置即可（菜单会从行的位置展开）。
+ */
+@Composable
+fun HfGlassRowMenu(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    entries: List<DropdownItem>,
+    backdrop: Backdrop? = LocalGlassBackdrop.current,
+) {
+    val anchor = rememberGlassPopupAnchor()
+    Box {
+        // 锚点：占满行宽、高 1dp，菜单即从这一行的上沿展开（官方按窗口余量决定朝上还是朝下）
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .glassPopupAnchor(anchor, cornerRadius = 14.dp)
+        )
+        GlassIconDropdownMenu(
+            show = show,
+            onDismissRequest = onDismissRequest,
+            anchor = anchor,
+            anchorContent = { },
+            entries = listOf(DropdownEntry(items = entries)),
+            backdrop = backdrop,
+        )
+    }
+}
+
 /** 统一 MIUI 返回箭头（V0.6.15）：MiuixIcons.Back，32dp 左上标准尺寸，所有二级页共用 */
 @Composable
 fun MiuixBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {

@@ -369,17 +369,17 @@ fun HyperFlowApp() {
                             scrollBehavior = topBarScroll,
                             actions = {
                             if (tab == 2) {
-                            // 排序：官方玻璃版 GlassIconDropdownMenu（HfGlassMenu 封装，弹层真模糊）
+                            // 1.2.0：排序与显示模式合并为一个入口 —— 上侧原来两个零散按钮
+                            // （排序 / 筛选）收进同一个玻璃菜单框，菜单里分组操作。
                             val curSort = state.archiveSort
                             val dim = if (curSort.startsWith("name")) "name" else "time"
                             val desc = curSort.endsWith("desc")
                             HfGlassMenu(
-                                icon = MiuixIcons.Sort,
-                                contentDescription = "排序",
+                                icon = MiuixIcons.Filter,
+                                contentDescription = "排序与显示",
                                 entries = listOf(
-                                        // 分组标题（禁用、不可点，仅分隔"依据"与"方向"两组）
                                         DropdownItem(
-                                            text = "排序依据",
+                                            text = "排序",
                                             enabled = false,
                                             selected = false,
                                             onClick = {}
@@ -405,12 +405,6 @@ fun HyperFlowApp() {
                                             }
                                         ),
                                         DropdownItem(
-                                            text = "排序方向",
-                                            enabled = false,
-                                            selected = false,
-                                            onClick = {}
-                                        ),
-                                        DropdownItem(
                                             text = "正序",
                                             selected = !desc,
                                             onClick = {
@@ -429,16 +423,15 @@ fun HyperFlowApp() {
                                                     dim + "_desc"
                                                 )
                                             }
-                                        )
-                                )
-                            )
-                            // 显示模式：官方 OverlayIconDropdownMenu
-                            HfGlassMenu(
-                                icon = MiuixIcons.Filter,
-                                contentDescription = "显示模式",
-                                entries = listOf(
+                                        ),
                                         DropdownItem(
-                                            text = "实时与本地合并显示",
+                                            text = "显示",
+                                            enabled = false,
+                                            selected = false,
+                                            onClick = {}
+                                        ),
+                                        DropdownItem(
+                                            text = "实时与本地合并",
                                             selected = state.msgMode == "all",
                                             onClick = { state.setMsgMode("all") }
                                         ),

@@ -50,6 +50,7 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -146,8 +147,10 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
         }
         return
     }
-    // 会话删除确认（长按会话）
+    // 会话删除确认（菜单里选删除后进入）
     var delTarget by remember { mutableStateOf<Pair<String, List<Array<String>>>?>(null) }
+    // 1.2.0：长按会话 → 弹出玻璃菜单（不再直接进多选），菜单里选操作
+    var menuFor by remember { mutableStateOf<String?>(null) }
     // v0.5.15：会话多选模式（长按进入，学小米短信 ActionMode：勾选 + 底部操作栏）
     var selMode by remember { mutableStateOf(false) }
     var selConvos by remember { mutableStateOf(setOf<String>()) }
@@ -264,6 +267,8 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
             }
         }
         items(shownConvos, key = { it.first }) { (sender, rows) ->
+            val rowCtx = androidx.compose.ui.platform.LocalContext.current
+            Box {
             ConversationRow(
                 state, sender, rows, q,
                 isSel = selMode && selConvos.contains(sender),
@@ -276,14 +281,52 @@ fun MessagesScreen(state: HFState, modifier: Modifier = Modifier) {
                         state.currentConversation = sender to rows
                     }
                 },
-                onLongClick = {
-                    // 1.2.0：长按在任何显示模式下都能进多选（原来只在"仅显示本地"下可用，
-                    // 其他模式长按毫无反应）。删除时仍只对本地存档生效，实时消息会提示无法删除。
-                    selMode = true
-                    selConvos = selConvos + sender
-                },
+                // 1.2.0：长按改为弹出菜单（小米短信那种），操作都在菜单里选，
+                // 不用先被拽进多选模式再一个个点。
+                onLongClick = { menuFor = sender },
                 onDelete = { delTarget = sender to rows }
             )
+            HfGlassRowMenu(
+                show = menuFor == sender,
+                onDismissRequest = { menuFor = null },
+                entries = listOf(
+                    DropdownItem(
+                        text = "打开会话",
+                        onClick = {
+                            menuFor = null
+                            state.currentConversation = sender to rows
+                        }
+                    ),
+                    DropdownItem(
+                        text = "多选",
+                        onClick = {
+                            menuFor = null
+                            selMode = true
+                            selConvos = selConvos + sender
+                        }
+                    ),
+                    DropdownItem(
+                        text = "复制发送人",
+                        onClick = {
+                            menuFor = null
+                            val cm = rowCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as android.content.ClipboardManager
+                            cm.setPrimaryClip(
+                                android.content.ClipData.newPlainText("sender", sender)
+                            )
+                            Toast.makeText(rowCtx, "已复制 $sender", Toast.LENGTH_SHORT).show()
+                        }
+                    ),
+                    DropdownItem(
+                        text = "删除本地存档",
+                        onClick = {
+                            menuFor = null
+                            delTarget = sender to rows
+                        }
+                    )
+                )
+            )
+            }
             // 行间细分隔线（1.1.0 M15：除最后一行外，消息页会话行之间留 16dp 左缩进）
             if (rows.isNotEmpty()) {
                 HorizontalDivider(
