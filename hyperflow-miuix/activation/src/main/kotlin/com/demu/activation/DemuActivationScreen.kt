@@ -1677,7 +1677,7 @@ private fun ClaimStep(
                     HowToRow(
                         index = 1,
                         text = b.items.getOrNull(0) ?: run {
-                            "用下面这个账号打开${platform.name}，先私信作者；私信发不出去时，再到作者任意一条${platform.talkAt}下留言。"
+                            "用下面这个账号打开${platform.name}，把页面给的验证码发到作者任意一条${platform.talkAt}下，或者直接私信作者。"
                         },
                         brand = platform.brand,
                     )
@@ -1685,12 +1685,12 @@ private fun ClaimStep(
                     Spacer(Modifier.height(10.dp))
                     HowToRow(
                         index = 2,
-                        text = b.items.getOrNull(1) ?: "内容不限，写一句「验证」或任意文字均可，不必附带其他信息。",
+                        text = b.items.getOrNull(1) ?: "那句话里必须带上这串验证码，前后多加几个字没关系，验证码本身别改字母。",
                         brand = platform.brand,
                     )
                     HowToRow(
                         index = 3,
-                        text = b.items.getOrNull(2) ?: "发送完成后回到本页，点下方「${ActivationCopy.text(copy, "btn_verify")}」按钮。",
+                        text = b.items.getOrNull(2) ?: "发完回到本页，点下方「${ActivationCopy.text(copy, "btn_verify")}」按钮，这边去翻你那条内容。",
                         brand = platform.brand,
                     )
                     if (!fanChecked) {
