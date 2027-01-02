@@ -104,6 +104,14 @@ private val LIBS = listOf(
         licenseText = APACHE2,
     ),
     Lib(
+        name = "Backdrop",
+        author = "Kyant0",
+        license = "Apache-2.0",
+        url = "https://github.com/Kyant0/AndroidLiquidGlass",
+        desc = "底栏「液态玻璃」的折射、色散与内阴影着色器，胶囊的玻璃质感由它绘制。",
+        licenseText = APACHE2,
+    ),
+    Lib(
         name = "LSPosed",
         author = "LSPosed",
         license = "运行环境",

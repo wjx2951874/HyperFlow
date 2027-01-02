@@ -99,6 +99,7 @@ import com.hyperflowplus.ui.LiquidNavBar
 import com.hyperflowplus.ui.LogListScreen
 import com.hyperflowplus.ui.RoundedIcons
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop as liquidLayerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.hyperflowplus.ui.LicensesScreen
 import com.hyperflowplus.ui.MainHolder
@@ -346,6 +347,12 @@ fun HyperFlowApp() {
                 drawRect(glassSurface)
                 drawContent()
             }
+            // 液态玻璃另录一份：Backdrop 库（Kyant0/AndroidLiquidGlass）的类型与 miuix-blur
+            // 不通用，底栏「液态玻璃」态需要它自己的 LayerBackdrop 才能做折射。
+            val liquidBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop {
+                drawRect(glassSurface)
+                drawContent()
+            }
 
             // 导航栏/悬浮胶囊的液态折射 backdrop 由 MainActivity 挂载（见上），不再用 BarBlurHost
             // 包内容页 —— 内容页盒子会卷入 backdrop 子树导致递归重绘崩溃。
@@ -516,6 +523,12 @@ Scaffold(
                                     MainHolder.scrollTick
                                 }
                                 .layerBackdrop(glassBackdrop)   // 始终挂载：设置页玻璃下拉弹层也要采样页面内容
+                                // 液态玻璃态：同一内容再录给 Backdrop 库（只在用到时挂，避免常态双录）
+                                .then(
+                                    if (state.bottomBarStyle == "liquid") {
+                                        Modifier.liquidLayerBackdrop(liquidBackdrop)
+                                    } else Modifier
+                                )
                         ) {
                             // 弹窗与顶栏菜单的 backdrop 由 Scaffold 外层的 provider 统一提供
                             if (conversation != null) {
@@ -551,6 +564,7 @@ Scaffold(
                                     backdrop = glassBackdrop,
                                     miuixGlass = state.bottomBarStyle == "miuixglass",
                                     iosLiquid = state.bottomBarStyle == "liquid",
+                                    liquidBackdrop = liquidBackdrop,
                                     badgeIndex = navBadgeIndex
                                 )
                             }

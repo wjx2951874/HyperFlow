@@ -18,8 +18,8 @@ android {
         applicationId = "com.hyperflowplus"
         minSdk = 33          // miuix-blur 硬性要求（RuntimeShader）
         targetSdk = 35
-        versionCode = 282
-        versionName = "1.2.0-beta81"
+        versionCode = 283
+        versionName = "1.2.0-beta82"
         // beta53：开 R8 + keep 让 Xposed 入口进主 dex（beta52 的 multiDexKeepProguard 在
         // AGP9+minSdk33 下被 D8 独立模式忽略，dex 分配未变）。R8 模式下 keep 类强制进主 dex，
         // zygote 期 LSPosed 才能加载 XposedEntry → system_server 注入恢复（分身跳转/密码捕获）。
@@ -107,6 +107,12 @@ dependencies {
     // 1.2.0：官方玻璃导航栏（miuix-glass 0.9.5-rc02 起才有；0.9.4 无此工件）。
     // 自带传递依赖 miuix-material / miuix-blur / miuix-ui，无需重复声明。
     implementation("top.yukonga.miuix.kmp:miuix-glass-android:0.9.5-rc02")
+
+    // 1.2.0：液态玻璃 —— Kyant0/AndroidLiquidGlass 的 Backdrop 库（Apache-2.0）。
+    // 官方 miuix-glass 的 GlassStyle 档位在真机上区分不出液态感，这一态改用该开源库：
+    // lens（圆角矩形折射 + 色散）、vibrancy（提纯）、innerShadow（内阴影）都由库提供，
+    // 本项目只负责底栏的排版与动效。
+    implementation("io.github.kyant0:backdrop:2.0.2")
 
 
     // LSPosed libxposed API（compileOnly；官方 Maven 坐标，与 LSPosed 2.2.x 运行时混淆签名一致）
