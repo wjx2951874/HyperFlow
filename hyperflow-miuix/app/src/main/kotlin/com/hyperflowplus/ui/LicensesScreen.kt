@@ -271,12 +271,18 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 private fun LibDetailPage(lib: Lib, onBack: () -> Unit) {
     val ctx = LocalContext.current
     var copied by remember(lib.name) { mutableStateOf(false) }
+    var licExpanded by remember(lib.name) { mutableStateOf(false) }
+    fun open(url: String) {
+        if (url.isBlank()) return
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
     KsuPage(
         title = lib.name,
         onBack = onBack,
         largeTitle = lib.name,
-        subtitle = "${lib.author} · ${lib.license}"
+        subtitle = null
     ) {
+        // 说明 + 作者/许可证：从副标题和尾部提示挪进正文，页面不再到处是小字注释
         item(key = "d1") {
             Card(
                 Modifier
@@ -288,79 +294,118 @@ private fun LibDetailPage(lib: Lib, onBack: () -> Unit) {
                         lib.desc,
                         style = MiuixTheme.textStyles.body1,
                         lineHeight = 22.sp,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.88f)
                     )
+                    Spacer(Modifier.height(14.dp))
+                    InfoPair("作者", lib.author)
+                    Spacer(Modifier.height(8.dp))
+                    InfoPair("许可证", lib.license)
                 }
             }
         }
-        item(key = "d2") { SmallTitle("仓库地址") }
+        item(key = "d2") { SmallTitle("仓库") }
         item(key = "d3") {
             Card(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
             ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        lib.url,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.primary
+                Column {
+                    // 直链明文摆着，点这一行就打开；复制做成无底色的文字操作
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { open(lib.url) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            lib.url,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            Icons.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
                     )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
+                    Text(
+                        if (copied) "已复制到剪贴板" else "复制直链",
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
                                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("HyperFlow 仓库地址", lib.url))
                                 copied = true
-                            },
-                            colors = ButtonDefaults.buttonColors(),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(if (copied) "已复制" else "复制直链")
-                        }
-                        Button(
-                            onClick = {
-                                runCatching {
-                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lib.url)))
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("打开仓库")
-                        }
-                    }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    )
                 }
             }
         }
-        // 没有许可证节选的条目（例如只作运行环境、未随附代码的框架）不画这块空白卡片
         if (lib.licenseText.isNotBlank()) {
-            item(key = "d4") { SmallTitle("许可证节选（${lib.license}）") }
+            val longText = lib.licenseText.length > 320 || lib.licenseText.count { it == '\n' } > 8
+            item(key = "d4") { SmallTitle("许可证") }
             item(key = "d5") {
                 Card(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                 ) {
-                    Text(
-                        lib.licenseText,
-                        style = MiuixTheme.textStyles.footnote1,
-                        lineHeight = 18.sp,
-                        color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(16.dp)
-                    )
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            lib.licenseText,
+                            style = MiuixTheme.textStyles.body2,
+                            lineHeight = 21.sp,
+                            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                            maxLines = if (licExpanded || !longText) Int.MAX_VALUE else 8,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (longText) {
+                            Text(
+                                if (licExpanded) "收起" else "展开全文",
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(top = 10.dp)
+                                    .clickable { licExpanded = !licExpanded }
+                            )
+                        }
+                    }
                 }
             }
         }
-        item(key = "d6") {
-            Text(
-                "完整条款以许可证官网原文为准。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-            )
-        }
+    }
+}
+
+/** 详情页里的「标签 —— 值」一行，值用正常字号，不再是灰小字 */
+@Composable
+private fun InfoPair(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(
+            label,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(
+            value,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onBackground
+        )
     }
 }
 
@@ -377,57 +422,78 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
         if (url.isBlank()) return
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
+    // 昵称只出现在大标题；卡片里是头像 + 平台账号，点一行就跳到对应主页
     KsuPage(
         title = c.name,
         onBack = onBack,
         largeTitle = c.name,
-        subtitle = c.handle
+        subtitle = null
     ) {
-        item(key = "h1") {
-            Row(
+        item(key = "who") {
+            Card(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 12.dp)
             ) {
-                RemoteAvatar(url = ContributorsApi.avatarUrlOf(c), fallback = c.name, size = 56.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        c.name,
-                        style = MiuixTheme.textStyles.title3,
-                        color = MiuixTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        c.handle,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    )
-                }
-            }
-        }
-        if (c.accounts.isNotEmpty()) {
-            item(key = "h2") { SmallTitle("他的账号") }
-            item(key = "h3") {
-                Card(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
+                Row(
+                    Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        c.accounts.forEach { a ->
-                            ArrowPreference(
-                                title = a.platform,
-                                summary = a.sub,
-                                onClick = { open(a.url) }
+                    RemoteAvatar(url = ContributorsApi.avatarUrlOf(c), fallback = c.name, size = 56.dp)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        if (c.accounts.isEmpty()) {
+                            Text(
+                                c.name,
+                                style = MiuixTheme.textStyles.title3,
+                                color = MiuixTheme.colorScheme.onBackground
                             )
+                            if (c.handle.isNotBlank()) {
+                                Text(
+                                    c.handle,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                        } else {
+                            c.accounts.forEachIndexed { i, a ->
+                                if (i > 0) Spacer(Modifier.height(10.dp))
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { open(a.url) },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            a.platform,
+                                            style = MiuixTheme.textStyles.body1,
+                                            color = MiuixTheme.colorScheme.onBackground
+                                        )
+                                        Text(
+                                            a.sub,
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            modifier = Modifier.padding(top = 1.dp)
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-        item(key = "h4") { SmallTitle("他提过的事") }
-        item(key = "h5") {
+        item(key = "sec") { SmallTitle("提出与修复") }
+        item(key = "list") {
             Card(
                 Modifier
                     .fillMaxWidth()
@@ -436,7 +502,7 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                 Column {
                     if (c.contributions.isEmpty()) {
                         Text(
-                            "还没记下具体条目。",
+                            "还没有记录具体条目。",
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(16.dp)
@@ -456,28 +522,6 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                 }
             }
         }
-        item(key = "h6") {
-            Text(
-                "版本号就是这件事被提出来和在哪个版本落地的位置；标着「部分修复」的，是主场景好了、边缘还没干净。",
-                style = MiuixTheme.textStyles.footnote1,
-                lineHeight = 18.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-            )
-        }
-        if (c.accounts.isNotEmpty()) {
-            item(key = "h7") {
-                Button(
-                    onClick = { open(c.accounts.first().url) },
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Text("打开 TA 的${c.accounts.first().platform}主页")
-                }
-            }
-        }
     }
 }
 
@@ -487,43 +531,41 @@ private fun ContributionLine(ct: Contribution) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                ct.version.ifBlank { "未标版本" },
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.primary
-            )
-            Spacer(Modifier.width(8.dp))
-            StateTag(ct.state)
-        }
         Text(
             ct.text,
             style = MiuixTheme.textStyles.body1,
             lineHeight = 22.sp,
-            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-            modifier = Modifier.padding(top = 5.dp)
+            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.9f)
         )
-        val fix = when {
-            ct.state == "partial" && ct.fixedVersion.isNotBlank() ->
-                "${ct.fixedVersion} 修好了主要场景，边缘情况还会复现"
-            ct.fixedVersion.isNotBlank() -> "已在 ${ct.fixedVersion} 落地"
-            ct.state == "planned" -> "还没做，记在待办里"
-            else -> ""
+        val parts = buildList {
+            if (ct.date.isNotBlank()) add("${ct.date} 提出")
+            else if (ct.version.isNotBlank()) add("${ct.version} 提出")
+            when {
+                ct.fixedVersion.isNotBlank() && ct.state == "partial" ->
+                    add("${ct.fixedVersion} 修了主场景")
+                ct.fixedVersion.isNotBlank() -> add("${ct.fixedVersion} 已修复")
+            }
         }
-        if (fix.isNotEmpty() || ct.date.isNotBlank()) {
-            val line = listOfNotNull(
-                ct.date.takeIf { it.isNotBlank() }?.let { "提出：$it" },
-                fix.takeIf { it.isNotBlank() }
-            ).joinToString(" · ")
-            Text(
-                line,
-                style = MiuixTheme.textStyles.footnote1,
-                lineHeight = 17.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(top = 5.dp)
-            )
+        val showTag = ct.state == "partial" || ct.state == "planned"
+        if (parts.isNotEmpty() || showTag) {
+            Row(
+                Modifier.padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    parts.joinToString(" · "),
+                    style = MiuixTheme.textStyles.footnote1,
+                    lineHeight = 17.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.weight(1f)
+                )
+                if (showTag) {
+                    Spacer(Modifier.width(8.dp))
+                    StateTag(ct.state)
+                }
+            }
         }
     }
 }
