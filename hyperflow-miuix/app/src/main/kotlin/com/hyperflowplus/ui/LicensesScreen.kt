@@ -412,20 +412,33 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
     }
     // 大标题直接放人名 —— 进来第一眼是"这是谁"，滑下去顶栏才收成"贡献详情"。
     // 原来两处都写"贡献详情"，整页看不出和哪个人有关，标题也没层次。
-    // 大标题放平台名 + 平台 App 图标（图标取本机真实图标，没装就只显示名字），
-    // 卡片里就不再重复"酷安"两个字，只留灰色的 UID。
-    // 跳转也不另挂按钮：这一行本身可点，末尾一个小箭头当暗示。
+    // 大标题写页面性质（滚动后收成同名的紧凑标题，顶栏模糊跟着这一页的 backdrop 走），
+    // 平台归属放顶栏右侧——小图标 + 平台名，图标取本机真实图标，没装就不占位。
+    // 卡里主行是"头像 + 昵称 + 灰色 UID"，跳转靠这一行本身可点，不另挂按钮。
     val links = c.accounts
-    val single = if (links.size == 1) links.first().platform else null
-    val headerIcon: (@Composable () -> Unit)? = if (single != null) {
-        { AppIcon(pkg = platformPackage(single), size = 34.dp) }
-    } else null
+    val primary = links.firstOrNull()
     KsuPage(
         title = "贡献详情",
         onBack = onBack,
-        largeTitle = single ?: c.name,
-        largeTitleLeading = headerIcon,
-        subtitle = null
+        largeTitle = "贡献详情",
+        subtitle = null,
+        // 平台归属放顶栏右侧：小图标 + 平台名，滚动时和标题一起收进顶栏
+        actions = {
+            if (primary != null) {
+                Row(
+                    Modifier.padding(end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppIcon(pkg = platformPackage(primary.platform), size = 18.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        primary.platform,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                }
+            }
+        }
     ) {
         item(key = "who") {
             Card(
@@ -458,25 +471,23 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                // 只有一个平台时才带头像；多个平台时头像会显得只属于第一行
-                                if (links.size == 1) {
+                                // 头像跟着主行（昵称那一行），其余平台行不带
+                                if (i == 0) {
                                     RemoteAvatar(
                                         url = ContributorsApi.avatarUrlOf(c),
-                                        size = 44.dp
+                                        size = 48.dp
                                     )
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    // 只有一个平台时，平台名已经在页头大标题上写着，
-                                    // 这里只留灰色 UID；多平台（页头用的是人名）才补平台名。
-                                    if (links.size > 1) {
-                                        Text(
-                                            a.platform,
-                                            style = MiuixTheme.textStyles.body1,
-                                            color = MiuixTheme.colorScheme.onBackground,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    // 主行写昵称（平台归属已经在顶栏右侧），
+                                    // 其余平台行才写平台名，免得两行都叫"酷安"分不清。
+                                    Text(
+                                        if (i == 0) c.name else a.platform,
+                                        style = MiuixTheme.textStyles.body1,
+                                        color = MiuixTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                     Text(
                                         a.displaySub(),
                                         style = MiuixTheme.textStyles.footnote1,
