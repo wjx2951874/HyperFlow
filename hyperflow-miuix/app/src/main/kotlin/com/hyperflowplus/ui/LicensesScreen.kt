@@ -783,6 +783,8 @@ private fun ProposePage(onBack: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
+    // 渠道在进页时读一次缓存（和名单同一次请求写入），不再单独打网络
+    val channels = remember { ContributorsApi.channels(ctx) }
 
     fun submit() {
         if (sending) return
@@ -843,10 +845,9 @@ private fun ProposePage(onBack: () -> Unit) {
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "已经连账号和设备的上下文一起存进后台，不用再补一句" +
-                                "我用的是某某手机"。\n\n" +
-                                "后来这条被采纳、并且真做进某个版本，就会把你的名字和版本" +
-                                "记进上面那份名单——渠道不限于酷安，以后开别的平台也认。",
+                            "已经连账号和设备的上下文一起存进后台，不用再补一句我用的是某某手机。" +
+                                "\n\n后来这条被采纳、并且真做进某个版本，就会把你的名字和版本" +
+                                "记进上面那份名单。",
                             style = MiuixTheme.textStyles.body2,
                             lineHeight = 20.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -930,6 +931,79 @@ private fun ProposePage(onBack: () -> Unit) {
                     }
                 }
             }
+            // 渠道是后台配的：加平台不用改这一页，旧版本也能看到新渠道
+            if (channels.isNotEmpty()) {
+                item(key = "chTitle") {
+                    Text(
+                        "也可以来这些地方找我",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp)
+                    )
+                }
+                item(key = "channels") {
+                    Card(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                    ) {
+                        Column {
+                            channels.forEachIndexed { i, ch ->
+                                if (i > 0) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 52.dp),
+                                        thickness = 0.5.dp,
+                                        color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
+                                    )
+                                }
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = ch.url.isNotBlank()) {
+                                            runCatching {
+                                                ctx.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(ch.url))
+                                                )
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    AppIcon(pkg = ch.pkg, size = 24.dp)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            ch.label,
+                                            style = MiuixTheme.textStyles.body1,
+                                            color = MiuixTheme.colorScheme.onBackground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (ch.hint.isNotBlank()) {
+                                            Text(
+                                                ch.hint,
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (ch.url.isNotBlank()) {
+                                        Icon(
+                                            imageVector = Icons.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 写给用户看的"会带什么"：不让人猜后台传了哪些数据
             item(key = "hint") {
                 Card(
@@ -949,7 +1023,7 @@ private fun ProposePage(onBack: () -> Unit) {
                                 "· 设备型号、澎湃 OS 版本、模块版本\n" +
                                 "· 一段运行状态（已运行多久、激活时间）\n\n" +
                                 "只带这些，方便直接定位问题，不收集其它内容。\n" +
-                                "不想在这儿写，也可以酷安私信或到动态下评论，以后别的平台也会开。",
+                                "不想在这儿写，也可以从下面的渠道直接找我。",
                             style = MiuixTheme.textStyles.footnote1,
                             lineHeight = 18.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary

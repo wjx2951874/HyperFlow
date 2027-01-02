@@ -138,6 +138,16 @@ async function ensureContribSchema(env) {
     items TEXT NOT NULL DEFAULT '[]',
     updated_at INTEGER
   )`).run();
+  // 反馈渠道：加平台只改这张表，App 不用重新发版
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS contributor_channels (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    label TEXT NOT NULL,
+    pkg TEXT,
+    url TEXT,
+    hint TEXT,
+    sort INTEGER DEFAULT 0,
+    enabled INTEGER DEFAULT 1
+  )`).run();
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS contributor_submissions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT, platform TEXT, uid TEXT, text TEXT,
@@ -152,6 +162,15 @@ async function ensureContribSchema(env) {
     'ALTER TABLE contributor_submissions ADD COLUMN log TEXT',
   ]) {
     try { await env.DB.prepare(sql).run(); } catch {}
+  }
+  const cn = await env.DB.prepare('SELECT COUNT(*) AS n FROM contributor_channels').first();
+  if (!cn || !Number(cn.n)) {
+    await env.DB.prepare(
+      `INSERT INTO contributor_channels (label,pkg,url,hint,sort,enabled) VALUES (?,?,?,?,?,1)`
+    ).bind(
+      '酷安', 'com.coolapk.market', 'https://www.coolapk.com/u/4112338',
+      '私信，或在我动态下评论', 0
+    ).run();
   }
   const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM contributors').first();
   if (!c || !Number(c.n)) {
@@ -186,7 +205,16 @@ async function contributorsPublic(env) {
       github: x.github || '',
       contributions: (() => { try { return JSON.parse(x.items || '[]'); } catch { return []; } })(),
     }));
-    return json({ ok: true, people }, 200, { 'cache-control': 'no-store' });
+    const ch = await env.DB.prepare(
+      'SELECT label,pkg,url,hint FROM contributor_channels WHERE enabled=1 ORDER BY sort ASC, id ASC'
+    ).all();
+    const channels = (ch.results || []).map((x) => ({
+      label: x.label || '',
+      pkg: x.pkg || '',
+      url: x.url || '',
+      hint: x.hint || '',
+    }));
+    return json({ ok: true, people, channels }, 200, { 'cache-control': 'no-store' });
   } catch (e) {
     return json({ ok: false, error: String(e && e.message ? e.message : e) }, 500);
   }

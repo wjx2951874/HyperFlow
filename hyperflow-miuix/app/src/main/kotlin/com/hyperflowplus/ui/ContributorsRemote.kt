@@ -32,6 +32,19 @@ data class Contribution(
     val state: String = "done",
 )
 
+/**
+ * 反馈渠道：平台名 + 该平台 App 的包名（取本机真实图标用）+ 跳转地址 + 一句"怎么找我"。
+ *
+ * 不写死在页面里 —— 后台返回什么就渲染什么，以后加 B 站、抖音、小红书，
+ * 只改后台一张表，手机上的旧版本立刻能看到这一行。
+ */
+data class FeedbackChannel(
+    val label: String,
+    val pkg: String,
+    val url: String,
+    val hint: String,
+)
+
 /** 一个平台账号：平台名、副标题（UID/@）、能直接打开的主页 */
 data class Account(val platform: String, val sub: String, val url: String)
 
@@ -68,6 +81,7 @@ object ContributorsApi {
     private const val ENDPOINT = "https://admin.handemu.com/api/contributors"
     private const val PREF = "hf_contributors"
     private const val KEY_JSON = "cache_json"
+    private const val KEY_CHANNELS = "cache_channels"
     private const val KEY_TIME = "cache_time"
 
     /**
@@ -156,10 +170,13 @@ object ContributorsApi {
     fun refresh(ctx: Context): List<Contributor>? {
         val fetched = runCatching { fetch() }.getOrNull()
         if (fetched != null) {
-            ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            val ed = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
                 .putString(KEY_JSON, fetched)
                 .putLong(KEY_TIME, System.currentTimeMillis())
-                .apply()
+            // 渠道跟名单同一次请求回来，单独存一份，省一次网络往返
+            runCatching { JSONObject(fetched).optJSONArray("channels")?.toString() }
+                .getOrNull()?.let { ed.putString(KEY_CHANNELS, it) }
+            ed.apply()
         }
         val json = fetched
             ?: ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY_JSON, null)
@@ -196,6 +213,45 @@ object ContributorsApi {
         } finally {
             conn?.disconnect()
         }
+    }
+
+    /**
+     * 反馈渠道。远端给了就用远端的；一次都没拉到时退回一条酷安，
+     * 页面不至于连"还能去哪找我"都空着。
+     */
+    fun channels(ctx: Context): List<FeedbackChannel> {
+        val raw = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .getString(KEY_CHANNELS, null)
+        val out = ArrayList<FeedbackChannel>()
+        if (raw != null) {
+            runCatching {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val label = o.optString("label").trim()
+                    if (label.isEmpty()) continue
+                    out.add(
+                        FeedbackChannel(
+                            label = label,
+                            pkg = o.optString("pkg").trim(),
+                            url = o.optString("url").trim(),
+                            hint = o.optString("hint").trim(),
+                        )
+                    )
+                }
+            }
+        }
+        if (out.isEmpty()) {
+            out.add(
+                FeedbackChannel(
+                    label = "酷安",
+                    pkg = "com.coolapk.market",
+                    url = "https://www.coolapk.com/u/4112338",
+                    hint = "私信，或在我动态下评论",
+                )
+            )
+        }
+        return out
     }
 
     /** 上次成功拉取的时间，0 = 从没成功过 */
