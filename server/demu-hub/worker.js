@@ -100,6 +100,12 @@ export default {
     if (path === '/api/contributors/image') return contributorsImage(url, env);
     // 我提过的反馈：按酷安 uid 或设备标识查，重装/重新激活后照样能查到
     if (path === '/api/contributors/mine') return contributorsMine(url, env);
+    // 改进度：作者在后台点一下就走这里，状态与历史一起落库
+    if (path === '/api/contributors/progress' && req.method === 'POST')
+      return contributorsProgress(req, env);
+    // 简陋后台：一个 HTML 页，列出反馈、点按钮改进度，不用另开系统
+    if (path === '/admin/contributors') return adminContributors(url, env);
+    if (path === '/api/contributors/admin/list') return contributorsAdminList(req, env);
     if (path === '/api/fans/health') return fansHealth(env);
     if (path === '/api/fans/push' && req.method === 'POST') return fansPush(req, env);
     // 抓取 Coolapk 粉丝名单（CF 出口 + 酷安 App 凭证直连），用推送密钥鉴权，供定时任务与运维手动触发
@@ -263,6 +269,11 @@ async function ensureContribSchema(env) {
     size INTEGER,
     created_at INTEGER
   )`).run();
+  // 反馈进度：一条反馈的状态可以一步步往前走，每一步都留时间与备注（后台改，App 里能看见）
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS contributor_progress (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    submission_id INTEGER, state TEXT, note TEXT, at INTEGER
+  )`).run();
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS contributor_submissions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT, platform TEXT, uid TEXT, text TEXT,
@@ -417,6 +428,132 @@ async function contributorsImage(url, env) {
   });
 }
 
+/* 进度阶段：后台点按钮改的就是这几个，App 里按顺序画成时间线。
+   「暂不采纳」是终态分支，走到它就不再往前。 */
+const PROGRESS_STATES = ['new', 'reading', 'accepted', 'doing', 'done', 'rejected'];
+const STATE_LABEL = {
+  new: '已收到', reading: '已查看', accepted: '已立项',
+  doing: '开发中', done: '已完成', rejected: '暂不采纳',
+};
+
+async function contributorsProgress(req, env) {
+  if ((req.headers.get('x-admin-key') || '') !== PUSH_KEY) {
+    return json({ ok: false, error: 'unauthorized' }, 401);
+  }
+  let body;
+  try { body = await req.json(); } catch { return json({ ok: false, error: 'invalid json' }, 400); }
+  const id = Number(body && body.id ? body.id : 0);
+  const state = String((body && body.state) || '').trim();
+  const note = String((body && body.note) || '').trim().slice(0, 500);
+  if (!id || !PROGRESS_STATES.includes(state)) return json({ ok: false, error: 'bad id or state' }, 400);
+  try {
+    await ensureContribSchema(env);
+    const row = await q1(env, 'SELECT id FROM contributor_submissions WHERE id=?', id);
+    if (!row) return json({ ok: false, error: 'not found' }, 404);
+    const now = Math.floor(Date.now() / 1000);
+    await env.DB.prepare('UPDATE contributor_submissions SET state=? WHERE id=?').bind(state, id).run();
+    await env.DB.prepare(
+      'INSERT INTO contributor_progress (submission_id, state, note, at) VALUES (?,?,?,?)'
+    ).bind(id, state, note, now).run();
+    return json({ ok: true, id, state, at: now });
+  } catch (e) {
+    return json({ ok: false, error: String(e && e.message ? e.message : e) }, 500);
+  }
+}
+
+/* 简陋后台页：不开新系统，作者拿 key 打开就能看反馈、点按钮推进度。
+   页面数据走 /api/contributors/admin/list，改状态走 /api/contributors/progress。 */
+async function adminContributors(url, env) {
+  const key = String(url.searchParams.get('key') || '');
+  if (key !== PUSH_KEY) {
+    return new Response('unauthorized', { status: 401, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  }
+  const html = [
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    '<title>反馈管理</title><style>',
+    'body{font:15px/1.5 -apple-system,"Noto Sans SC",sans-serif;margin:0;padding:16px;background:#f6f6f6;color:#111}',
+    'h1{font-size:20px;margin:0 0 4px}.sub{color:#666;font-size:13px;margin-bottom:16px}',
+    '.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.06)}',
+    '.meta{color:#666;font-size:12px;margin-bottom:6px}.text{white-space:pre-wrap;margin:6px 0}',
+    '.badge{display:inline-block;padding:2px 8px;border-radius:8px;background:#eef2ff;color:#3355ff;font-size:12px}',
+    '.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}',
+    'button{border:0;border-radius:10px;padding:8px 12px;background:#eef2ff;color:#3355ff;font-size:13px;cursor:pointer}',
+    'button.on{background:#3355ff;color:#fff}input{flex:1;min-width:180px;border:1px solid #e3e3e3;border-radius:10px;padding:8px 10px;font-size:13px}',
+    'img{width:84px;height:84px;object-fit:cover;border-radius:10px;margin:6px 6px 0 0}',
+    'details{margin-top:8px;font-size:12px;color:#555}pre{white-space:pre-wrap;background:#fafafa;padding:8px;border-radius:8px;max-height:240px;overflow:auto}',
+    '</style></head><body><h1>反馈管理</h1>',
+    '<div class="sub">点状态就落库，App 里那条反馈的进度会跟着变。</div><div id="list">加载中…</div>',
+    '<script>',
+    'const KEY=' + JSON.stringify(PUSH_KEY) + ';',
+    'const LABEL=' + JSON.stringify(STATE_LABEL) + ';',
+    'const STATES=' + JSON.stringify(PROGRESS_STATES) + ';',
+    'const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));',
+    'async function load(){const r=await fetch("/api/contributors/admin/list",{headers:{"x-admin-key":KEY}});',
+    'const d=await r.json();const box=document.getElementById("list");',
+    'if(!d.ok){box.textContent="加载失败："+(d.error||"");return}',
+    'if(!d.items.length){box.textContent="还没有反馈";return}',
+    'box.innerHTML=d.items.map(it=>{',
+    'const btns=STATES.map(s=>`<button class="${it.state===s?"on":""}" onclick="setState(${it.id},${JSON.stringify(s)})">${LABEL[s]}</button>`).join("");',
+    'const imgs=(it.images||[]).map(id=>`<img src="/api/contributors/image?id=${id}" alt="">`).join("");',
+    'const steps=(it.progress||[]).map(p=>`${LABEL[p.state]||p.state}${p.at?" · "+new Date(p.at*1000).toLocaleString("zh-CN"):""}${p.note?" · "+esc(p.note):""}`).join("<br>");',
+    'return `<div class="card"><div class="meta">#${it.id} · ${it.kind||"反馈"} · ${esc(it.coolapkName||it.name||"")} ${it.uid?("("+it.uid+")"):""} · ${new Date((it.at||0)*1000).toLocaleString("zh-CN")} · ${it.version||""}</div>`',
+    '+`<span class="badge">${LABEL[it.state]||it.state}</span><div class="text">${esc(it.text)}</div>${imgs}`',
+    '+`<details><summary>进度记录</summary>${steps||"（空）"}</details>`',
+    '+`<details><summary>运行日志</summary><pre>${esc(it.log||"")}</pre></details>`',
+    '+`<div class="row">${btns}<input id="n${it.id}" placeholder="备注（可选，会显示在 App 里）">`',
+    '+`<button class="notebtn" data-id="${it.id}" data-state="${it.state}">更新并附备注</button></div></div>`;',
+    '}).join("")}',
+    'async function setState(id,state,note){const r=await fetch("/api/contributors/progress",{method:"POST",',
+    'headers:{"x-admin-key":KEY,"content-type":"application/json"},body:JSON.stringify({id,state,note:note||""})});',
+    'const d=await r.json();if(!d.ok)alert("失败："+(d.error||""));await load()}',
+    'document.addEventListener("click",e=>{const b=e.target.closest(".notebtn");if(!b)return;',
+    'const n=document.getElementById("n"+b.dataset.id);setState(b.dataset.id,b.dataset.state,n?n.value:"")});',
+    'load();',
+    '</script></body></html>',
+  ].join('\n');
+  return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+}
+
+async function contributorsAdminList(req, env) {
+  if ((req.headers.get('x-admin-key') || '') !== PUSH_KEY) {
+    return json({ ok: false, error: 'unauthorized' }, 401);
+  }
+  try {
+    await ensureContribSchema(env);
+    const r = await env.DB.prepare(
+      `SELECT id, kind, text, state, images, log, created_at, app_version, uid, coolapk_name, name, device_id
+       FROM contributor_submissions ORDER BY id DESC LIMIT 100`
+    ).all();
+    const rows = r.results || [];
+    const ids = rows.map((x) => x.id);
+    let steps = [];
+    if (ids.length) {
+      const qs = ids.map(() => '?').join(',');
+      const pr = await env.DB.prepare(
+        `SELECT submission_id, state, note, at FROM contributor_progress
+         WHERE submission_id IN (${qs}) ORDER BY at ASC, id ASC`
+      ).bind(...ids).all();
+      steps = pr.results || [];
+    }
+    const items = rows.map((row) => {
+      let imgs = [];
+      try { imgs = JSON.parse(row.images || '[]'); } catch {}
+      return {
+        id: row.id, kind: row.kind || '', text: row.text || '', state: row.state || 'new',
+        images: Array.isArray(imgs) ? imgs : [], log: row.log || '', at: row.created_at || 0,
+        version: row.app_version || '', uid: row.uid || '', coolapkName: row.coolapk_name || '',
+        deviceId: row.device_id || '',
+        name: row.name || '',
+        progress: steps.filter((x) => x.submission_id === row.id),
+      };
+    });
+    return json({ ok: true, items });
+  } catch (e) {
+    return json({ ok: false, error: String(e && e.message ? e.message : e) }, 500);
+  }
+}
+
 async function contributorsMine(url, env) {
   const uid = String(url.searchParams.get('uid') || '').trim();
   const dev = String(url.searchParams.get('device') || '').trim();
@@ -429,6 +566,16 @@ async function contributorsMine(url, env) {
        WHERE (uid != '' AND uid = ?) OR (device_id != '' AND device_id = ?)
        ORDER BY id DESC LIMIT 50`
     ).bind(uid, dev).all();
+    const ids = (r.results || []).map((row) => row.id);
+    let steps = [];
+    if (ids.length) {
+      const qs = ids.map(() => '?').join(',');
+      const pr = await env.DB.prepare(
+        `SELECT submission_id, state, note, at FROM contributor_progress
+         WHERE submission_id IN (${qs}) ORDER BY at ASC, id ASC`
+      ).bind(...ids).all();
+      steps = pr.results || [];
+    }
     const items = (r.results || []).map((row) => {
       let imgs = [];
       try { imgs = JSON.parse(row.images || '[]'); } catch {}
@@ -441,6 +588,16 @@ async function contributorsMine(url, env) {
         version: row.app_version || '',
         at: row.created_at || 0,
         images: Array.isArray(imgs) ? imgs.slice(0, 6) : [],
+        // 没有进度记录的老反馈，用"已收到"补第一步，App 里进度条才不会是空的
+        progress: steps.filter((x) => x.submission_id === row.id).map((x) => ({
+          state: x.state || 'new',
+          note: x.note || '',
+          at: x.at || 0,
+        })).concat(
+          steps.some((x) => x.submission_id === row.id)
+            ? []
+            : [{ state: row.state || 'new', note: '', at: row.created_at || 0 }]
+        ),
       };
     });
     return json({ ok: true, items });
