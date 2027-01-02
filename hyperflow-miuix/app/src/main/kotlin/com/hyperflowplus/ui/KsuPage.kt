@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -68,6 +70,14 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
  * @param actions 顶栏右侧操作
  * @param content 页面内容（`LazyListScope`，直接 `item { ... }`）
  */
+/**
+ * 本页内容区正在录制的 backdrop。
+ *
+ * 顶栏 actions 里的玻璃菜单（HfGlassMenu）/玻璃按钮要采样它，才能是"真模糊"；
+ * 不传就退成实色面板。KsuPage 在自己内部 provide，页面里不用手动接。
+ */
+val LocalPageBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
 @Composable
 fun KsuPage(
     title: String,
@@ -110,11 +120,13 @@ fun KsuPage(
     val backdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
     val layoutDirection = LocalLayoutDirection.current
 
+    CompositionLocalProvider(LocalPageBackdrop provides backdrop) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MiuixTheme.colorScheme.surface,
-        // 照 KSU：显式关掉默认 popupHost，避免顶栏/页面里多挂一层 host
-        popupHost = { },
+        /* 不再显式传 popupHost = { }：GlassTransformPopup（右上角三个点那种玻璃菜单）
+           / OverlayDialog 都要靠 Scaffold 默认的 popup 宿主才能拿到坐标与层级，
+           宿主被顶掉时菜单面板会跑到左上角、还被裁成一小块。 */
         contentWindowInsets = WindowInsets.systemBars
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
@@ -200,5 +212,6 @@ fun KsuPage(
                 content()
             }
         }
+    }
     }
 }

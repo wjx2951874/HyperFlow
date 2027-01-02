@@ -84,6 +84,9 @@ fun AgreementScreen(
         }
     }
 
+    /* 菜单要一层整页宿主，否则 GlassTransformPopup 退化成局部 Box，
+       面板位置按窗口坐标算就跑到左上角、还被裁成一小块（beta122 的真机现象）。 */
+    HfGlassMenuHost {
     Box(Modifier.fillMaxSize()) {
     KsuPage(
         title = "用户协议",
@@ -97,6 +100,7 @@ fun AgreementScreen(
             HfGlassMenu(
                 icon = MiuixIcons.More,
                 contentDescription = "更多",
+                backdrop = LocalPageBackdrop.current,
                 entries = listOf(
                     DropdownItem(
                         text = if (agreed) "撤回同意" else "本机没有同意记录",
@@ -225,6 +229,7 @@ fun AgreementScreen(
                 }
             }
         }
+    }
     }
     }
 }
