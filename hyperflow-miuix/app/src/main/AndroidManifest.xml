@@ -58,16 +58,5 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-        <!-- 微信/QQ 通知收进消息页：需要用户在「通知使用权」里授权 -->
-        <service
-            android:name=".HFNotifListener"
-            android:label="HyperFlow 通知读取"
-            android:exported="false"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
     </application>
 </manifest>
