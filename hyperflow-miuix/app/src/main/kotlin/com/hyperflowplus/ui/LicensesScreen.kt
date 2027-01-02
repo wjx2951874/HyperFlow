@@ -775,6 +775,8 @@ fun ProposePage(onBack: () -> Unit) {
        不另开路由 —— 这条路只有这一个分叉，多一个 Route 要在三处文件登记，
        而"看完记录接着再提一条"本来就是在同一个页面里来回。 */
     var view by remember { mutableStateOf("form") }
+    /* 点开某一条反馈看进度。null = 不在详情里，退回列表/表单 */
+    var detail by remember { mutableStateOf<MyFeedback?>(null) }
     var mine by remember { mutableStateOf<List<MyFeedback>>(emptyList()) }
     var mineLoading by remember { mutableStateOf(false) }
     var mineLoaded by remember { mutableStateOf(false) }
@@ -868,21 +870,40 @@ fun ProposePage(onBack: () -> Unit) {
        协议页、激活页同样这么包。 */
     HfGlassMenuHost {
     Box(Modifier.fillMaxSize()) {
+    val cur = detail
     KsuPage(
-        title = if (view == "mine") "我的反馈" else "提个建议",
-        onBack = if (view == "mine") ({ view = "form" }) else onBack,
-        largeTitle = if (view == "mine") "我的反馈" else "提个建议",
-        subtitle = if (view == "mine") "提过的都在这，进度跟着后台走" else null,
+        title = when {
+            cur != null -> "反馈 #${cur.id}"
+            view == "mine" -> "我的反馈"
+            else -> "提个建议"
+        },
+        onBack = when {
+            cur != null -> ({ detail = null })
+            view == "mine" -> ({ view = "form" })
+            else -> onBack
+        },
+        largeTitle = when {
+            cur != null -> "进度"
+            view == "mine" -> "我的反馈"
+            else -> "提个建议"
+        },
+        subtitle = when {
+            cur != null -> "每一步都是后台点出来的，不是估的"
+            view == "mine" -> "提过的都在这，进度跟着后台走"
+            else -> null
+        },
         actions = {
             HfGlassMenu(
                 icon = MiuixIcons.More,
                 contentDescription = "更多",
                 backdrop = LocalPageBackdrop.current,
-                entries = listOf(
-                    if (view == "mine") {
+                entries = listOfNotNull(
+                    if (cur != null) DropdownItem(text = "返回列表", onClick = { detail = null }) else null,
+                    if (view == "mine" || cur != null) {
                         DropdownItem(
                             text = "再提一条",
                             onClick = {
+                                detail = null
                                 view = "form"
                                 err = ""
                             }
@@ -900,7 +921,34 @@ fun ProposePage(onBack: () -> Unit) {
             )
         }
     ) {
-        if (view == "mine") {
+        if (cur != null) {
+            item(key = "d_head") { FeedbackDetailHead(cur) }
+            item(key = "d_progress") { FeedbackTimeline(cur) }
+            if (cur.result.isNotBlank()) {
+                item(key = "d_result") {
+                    Card(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                "作者回复",
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onBackground
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                cur.result,
+                                style = MiuixTheme.textStyles.body2,
+                                lineHeight = 20.sp,
+                                color = MiuixTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (view == "mine") {
             if (mineLoading) {
                 item(key = "mine_loading") {
                     Card(
@@ -942,7 +990,7 @@ fun ProposePage(onBack: () -> Unit) {
                 }
             } else {
                 mine.forEach { f ->
-                    item(key = "mine_${f.id}") { FeedbackCard(f) }
+                    item(key = "mine_${f.id}") { FeedbackCard(f) { detail = f } }
                 }
             }
             item(key = "mine_again") {
@@ -1142,19 +1190,23 @@ fun ProposePage(onBack: () -> Unit) {
     }
 }
 
-/** 一条我提过的反馈：状态、时间、正文、作者回复、附图数 */
+/** 状态词统一：后台那套 state 翻成人话，列表和详情用同一份 */
+private fun feedbackStateText(state: String): String = when (state) {
+    "new" -> "已收到"
+    "reading" -> "已查看"
+    "accepted" -> "已立项"
+    "doing" -> "开发中"
+    "done" -> "已完成"
+    "rejected" -> "暂不采纳"
+    else -> state
+}
+
+/** 一条我提过的反馈：状态、时间、正文、作者回复、附图数。整卡可点，点开看进度 */
 @Composable
-private fun FeedbackCard(f: MyFeedback) {
-    val stateText = when (f.state) {
-        "new" -> "已收到"
-        "reading" -> "在看"
-        "accepted" -> "已采纳"
-        "done" -> "已上线"
-        "rejected" -> "暂不采纳"
-        else -> f.state
-    }
+private fun FeedbackCard(f: MyFeedback, onClick: (() -> Unit)? = null) {
+    val stateText = feedbackStateText(f.state)
     val stateColor = when (f.state) {
-        "done", "accepted" -> MiuixTheme.colorScheme.primary
+        "done", "accepted", "doing" -> MiuixTheme.colorScheme.primary
         "rejected" -> MiuixTheme.colorScheme.onSurfaceVariantSummary
         else -> MiuixTheme.colorScheme.primary.copy(alpha = 0.75f)
     }
@@ -1162,6 +1214,7 @@ private fun FeedbackCard(f: MyFeedback) {
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
+            .then(if (onClick != null) Modifier.clickable { onClick?.invoke() } else Modifier)
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(
@@ -1197,6 +1250,66 @@ private fun FeedbackCard(f: MyFeedback) {
                 )
             }
             Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    buildString {
+                        append(fmtFeedbackTime(f.at))
+                        if (f.version.isNotBlank()) append(" · 提交于 ").append(f.version)
+                        if (f.images.isNotEmpty()) append(" · 附图 ").append(f.images.size).append(" 张")
+                    },
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f)
+                )
+                // 整卡可点，右侧只留一句"能点开"的暗示，不再单独挂按钮
+                if (onClick != null) {
+                    Text(
+                        "看进度 ›",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 详情头部：类型 + 当前状态 + 正文 + 提交信息 */
+@Composable
+private fun FeedbackDetailHead(f: MyFeedback) {
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    f.kind.ifBlank { "反馈" },
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+                Text(
+                    feedbackStateText(f.state),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                f.text,
+                style = MiuixTheme.textStyles.body2,
+                lineHeight = 21.sp,
+                color = MiuixTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 buildString {
                     append(fmtFeedbackTime(f.at))
@@ -1206,6 +1319,139 @@ private fun FeedbackCard(f: MyFeedback) {
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f)
             )
+        }
+    }
+}
+
+/**
+ * 进度时间线：已收到 → 已查看 → 已立项 → 开发中 → 已完成；
+ * 「暂不采纳」是终止分支，走到它后面就不再画没到的步骤。
+ * 每一步的时间与备注都来自后台那条进度记录，客户端不猜。
+ */
+@Composable
+private fun FeedbackTimeline(f: MyFeedback) {
+    val order = listOf(
+        "new" to "已收到",
+        "reading" to "已查看",
+        "accepted" to "已立项",
+        "doing" to "开发中",
+        "done" to "已完成",
+    )
+    val hit = f.progress.groupBy { it.state }.mapValues { it.value.last() }.toMutableMap()
+    // 老反馈可能只剩"当前状态"一条：没有"已收到"就按提交时间补上，时间线才从第一步起
+    if (!hit.containsKey("new") && f.at > 0L) {
+        hit["new"] = com.hyperflowplus.ui.FeedbackStep("new", "", f.at)
+    }
+    val rejected = f.progress.lastOrNull { it.state == "rejected" }
+    // 被否掉的：只留真正走到的步骤，后面没到的不再排灰色占位
+    val rows = order.filter { (st, _) -> rejected == null || hit.containsKey(st) }
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                "进度",
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(12.dp))
+            rows.forEachIndexed { i, (st, label) ->
+                val step = hit[st]
+                val on = step != null
+                Row(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.width(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Spacer(Modifier.height(5.dp))
+                        Box(
+                            Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (on) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                                )
+                        )
+                        if (i < rows.lastIndex || rejected != null) {
+                            Box(
+                                Modifier
+                                    .width(2.dp)
+                                    .height(24.dp)
+                                    .background(
+                                        if (on) MiuixTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                        else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+                                    )
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f).padding(bottom = 10.dp)) {
+                        Text(
+                            label,
+                            style = MiuixTheme.textStyles.body2,
+                            color = if (on) MiuixTheme.colorScheme.onBackground
+                            else MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f)
+                        )
+                        if (step != null && step.at > 0L) {
+                            Text(
+                                fmtFeedbackTime(step.at),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        if (step != null && step.note.isNotBlank()) {
+                            Text(
+                                step.note,
+                                style = MiuixTheme.textStyles.footnote1,
+                                lineHeight = 17.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                    }
+                }
+            }
+            if (rejected != null) {
+                Row(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.width(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Spacer(Modifier.height(5.dp))
+                        Box(
+                            Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(MiuixTheme.colorScheme.error)
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "暂不采纳",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.error
+                        )
+                        if (rejected.at > 0L) {
+                            Text(
+                                fmtFeedbackTime(rejected.at),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        if (rejected.note.isNotBlank()) {
+                            Text(
+                                rejected.note,
+                                style = MiuixTheme.textStyles.footnote1,
+                                lineHeight = 17.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

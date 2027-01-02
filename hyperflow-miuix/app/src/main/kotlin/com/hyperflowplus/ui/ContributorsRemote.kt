@@ -60,6 +60,15 @@ data class MyFeedback(
     val version: String,
     val at: Long,
     val images: List<String>,
+    /** 后台一次次点出来的进度：已收到 → 已查看 → 已立项 → 开发中 → 已完成，或 暂不采纳 */
+    val progress: List<FeedbackStep> = emptyList(),
+)
+
+/** 进度里的一步：状态、当次备注、时间 */
+data class FeedbackStep(
+    val state: String,
+    val note: String,
+    val at: Long,
 )
 
 /** 一个平台账号：平台名、副标题（UID/@）、能直接打开的主页 */
@@ -266,6 +275,19 @@ object ContributorsApi {
                 o.optJSONArray("images")?.let { a ->
                     for (j in 0 until a.length()) imgs.add(a.optString(j))
                 }
+                val steps = ArrayList<FeedbackStep>()
+                o.optJSONArray("progress")?.let { a ->
+                    for (j in 0 until a.length()) {
+                        val st = a.optJSONObject(j) ?: continue
+                        steps.add(
+                            FeedbackStep(
+                                state = st.optString("state").ifBlank { "new" },
+                                note = st.optString("note"),
+                                at = st.optLong("at")
+                            )
+                        )
+                    }
+                }
                 out.add(
                     MyFeedback(
                         id = o.optLong("id"),
@@ -275,7 +297,8 @@ object ContributorsApi {
                         result = o.optString("result"),
                         version = o.optString("version"),
                         at = o.optLong("at"),
-                        images = imgs
+                        images = imgs,
+                        progress = steps
                     )
                 )
             }
