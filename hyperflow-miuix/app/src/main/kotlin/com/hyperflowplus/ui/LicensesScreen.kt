@@ -417,28 +417,27 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
     // 卡里主行是"头像 + 昵称 + 灰色 UID"，跳转靠这一行本身可点，不另挂按钮。
     val links = c.accounts
     val primary = links.firstOrNull()
+    // 来源标识摆在大标题下面、头像上面：图标 + 平台名，一眼就是"这人从哪来"。
+    // 顶栏右侧不放东西了 —— 那里跟返回键挤在一行，看着像工具按钮。
+    val sourceLine: (@Composable () -> Unit)? = if (primary != null) {
+        {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(pkg = platformPackage(primary.platform), size = 20.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    primary.platform,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            }
+        }
+    } else null
     KsuPage(
         title = "贡献详情",
         onBack = onBack,
         largeTitle = "贡献详情",
         subtitle = null,
-        // 平台归属放顶栏右侧：小图标 + 平台名，滚动时和标题一起收进顶栏
-        actions = {
-            if (primary != null) {
-                Row(
-                    Modifier.padding(end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppIcon(pkg = platformPackage(primary.platform), size = 18.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        primary.platform,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    )
-                }
-            }
-        }
+        subtitleContent = sourceLine
     ) {
         item(key = "who") {
             Card(
@@ -508,7 +507,7 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                 }
             }
         }
-        item(key = "sec") { SmallTitle("提出与修复") }
+        item(key = "sec") { SmallTitle("提议") }
         item(key = "list") {
             Card(
                 Modifier

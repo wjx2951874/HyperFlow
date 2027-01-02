@@ -250,8 +250,10 @@ object ContributorsApi {
 
     fun loadAvatarCached(url: String): Bitmap? {
         if (url.isBlank()) return null
-        if (avatarMem.containsKey(url)) return avatarMem[url]
-        val b = loadAvatar(url)
+        // 只缓存成功结果。以前连失败（null）也写进缓存，于是列表页那次网络一抖，
+        // 这个人在本进程里就永远没头像了 —— 详情页进去一片空白就是这么来的。
+        avatarMem[url]?.let { return it }
+        val b = loadAvatar(url) ?: return null
         avatarMem[url] = b
         return b
     }

@@ -77,6 +77,8 @@ fun KsuPage(
     /** 大标题左侧的标识（例如平台 App 图标），给了就跟着标题排一行 */
     largeTitleLeading: (@Composable () -> Unit)? = null,
     subtitle: String? = null,
+    /** 副标题的自定义内容（例如「图标 + 平台名」这种来源标识），给了就替掉纯文字副标题 */
+    subtitleContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     /**
      * 底部常驻操作区。参数是这一页自己的 backdrop —— 拿它去 drawBackdrop，
@@ -181,7 +183,10 @@ fun KsuPage(
                                 color = MiuixTheme.colorScheme.onBackground
                             )
                         }
-                        if (subtitle != null) {
+                        if (subtitleContent != null) {
+                            Spacer(Modifier.height(8.dp))
+                            subtitleContent()
+                        } else if (subtitle != null) {
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 subtitle,
