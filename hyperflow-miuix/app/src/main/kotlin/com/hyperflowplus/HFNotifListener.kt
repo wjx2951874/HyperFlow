@@ -65,7 +65,7 @@ class HFNotifListener : NotificationListenerService() {
         val cleanBody = body.replace(Regex("[\\r\\n]+"), " ").replace(",", "，")
         val cleanTitle = talker.replace(",", "，")
         val line = buildString {
-            append("content_title=【").append(app).append("】").append(cleanTitle)
+            append("content_title=【").append(spec.label).append("】").append(cleanTitle)
             append(", content_description=").append(cleanBody)
             append(", content_time=").append(stamp)
             append(", content_device_name=").append(spec.label)
