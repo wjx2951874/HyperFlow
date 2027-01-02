@@ -98,6 +98,8 @@ export default {
     if (path === '/api/contributors/upload' && req.method === 'POST')
       return contributorsUpload(req, env);
     if (path === '/api/contributors/image') return contributorsImage(url, env);
+    // 我提过的反馈：按酷安 uid 或设备标识查，重装/重新激活后照样能查到
+    if (path === '/api/contributors/mine') return contributorsMine(url, env);
     if (path === '/api/fans/health') return fansHealth(env);
     if (path === '/api/fans/push' && req.method === 'POST') return fansPush(req, env);
     // 抓取 Coolapk 粉丝名单（CF 出口 + 酷安 App 凭证直连），用推送密钥鉴权，供定时任务与运维手动触发
@@ -274,6 +276,7 @@ async function ensureContribSchema(env) {
     'ALTER TABLE contributor_submissions ADD COLUMN device_id TEXT',
     'ALTER TABLE contributor_submissions ADD COLUMN log TEXT',
     'ALTER TABLE contributor_submissions ADD COLUMN images TEXT',
+    'ALTER TABLE contributor_submissions ADD COLUMN result TEXT',
   ]) {
     try { await env.DB.prepare(sql).run(); } catch {}
   }
@@ -412,6 +415,38 @@ async function contributorsImage(url, env) {
       'cache-control': 'public, max-age=31536000, immutable',
     },
   });
+}
+
+async function contributorsMine(url, env) {
+  const uid = String(url.searchParams.get('uid') || '').trim();
+  const dev = String(url.searchParams.get('device') || '').trim();
+  if (!uid && !dev) return json({ ok: true, items: [] });
+  try {
+    await ensureContribSchema(env);
+    const r = await env.DB.prepare(
+      `SELECT id, kind, text, state, result, images, created_at, app_version
+       FROM contributor_submissions
+       WHERE (uid != '' AND uid = ?) OR (device_id != '' AND device_id = ?)
+       ORDER BY id DESC LIMIT 50`
+    ).bind(uid, dev).all();
+    const items = (r.results || []).map((row) => {
+      let imgs = [];
+      try { imgs = JSON.parse(row.images || '[]'); } catch {}
+      return {
+        id: row.id,
+        kind: row.kind || '',
+        text: row.text || '',
+        state: row.state || 'new',
+        result: row.result || '',
+        version: row.app_version || '',
+        at: row.created_at || 0,
+        images: Array.isArray(imgs) ? imgs.slice(0, 6) : [],
+      };
+    });
+    return json({ ok: true, items });
+  } catch (e) {
+    return json({ ok: false, error: String(e && e.message ? e.message : e) }, 500);
+  }
 }
 
 /* ---------------- 上报 ---------------- */

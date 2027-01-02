@@ -45,6 +45,23 @@ data class FeedbackChannel(
     val hint: String,
 )
 
+/**
+ * 我提过的一条反馈。
+ *
+ * state 由后台维护（作者也可能从别的渠道代录一条），
+ * 客户端只负责把它翻成人话，不自己推断进度。
+ */
+data class MyFeedback(
+    val id: Long,
+    val kind: String,
+    val text: String,
+    val state: String,
+    val result: String,
+    val version: String,
+    val at: Long,
+    val images: List<String>,
+)
+
 /** 一个平台账号：平台名、副标题（UID/@）、能直接打开的主页 */
 data class Account(val platform: String, val sub: String, val url: String)
 
@@ -210,6 +227,61 @@ object ContributorsApi {
                 .ifBlank { "提交失败（HTTP $code）" }
         } catch (e: Exception) {
             "网络不通，稍后再试"
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
+     * 我提过的反馈（按酷安账号 + 设备标识查）。
+     *
+     * 用账号而不是本地记录：卸载重装、重新激活之后，同一个账号照样能翻到
+     * 之前提过的东西，作者从别处代录的那条也在里面。
+     */
+    fun mine(ctx: Context): List<MyFeedback> {
+        val act = com.hyperflowplus.demu.DemuActivation
+        val uid = act.coolapkUid(ctx).orEmpty()
+        val dev = act.androidId(ctx)
+        if (uid.isBlank() && dev.isBlank()) return emptyList()
+        var conn: HttpURLConnection? = null
+        return try {
+            val q = "?uid=" + java.net.URLEncoder.encode(uid, "UTF-8") +
+                "&device=" + java.net.URLEncoder.encode(dev, "UTF-8")
+            val http = (URL(ENDPOINT + "/mine" + q).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 10000
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+            }
+            conn = http
+            val code = http.responseCode
+            val raw = (if (code in 200..299) http.inputStream else http.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyList()
+            val arr = root.optJSONArray("items") ?: return emptyList()
+            val out = ArrayList<MyFeedback>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val imgs = ArrayList<String>()
+                o.optJSONArray("images")?.let { a ->
+                    for (j in 0 until a.length()) imgs.add(a.optString(j))
+                }
+                out.add(
+                    MyFeedback(
+                        id = o.optLong("id"),
+                        kind = o.optString("kind"),
+                        text = o.optString("text"),
+                        state = o.optString("state").ifBlank { "new" },
+                        result = o.optString("result"),
+                        version = o.optString("version"),
+                        at = o.optLong("at"),
+                        images = imgs
+                    )
+                )
+            }
+            out
+        } catch (e: Exception) {
+            emptyList()
         } finally {
             conn?.disconnect()
         }

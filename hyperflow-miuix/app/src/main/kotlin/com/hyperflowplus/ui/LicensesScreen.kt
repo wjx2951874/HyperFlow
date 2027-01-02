@@ -52,6 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -780,19 +783,22 @@ private fun AppIcon(pkg: String?, size: Dp) {
 private fun ProposePage(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val act = com.hyperflowplus.demu.DemuActivation
     var kind by remember { mutableStateOf("新功能") }
-    /* 日志档位：0 不带 / 1 简要 / 2 详细。默认简要 —— 定位问题够用，
-       又不至于把一堆操作记录无脑传上去。 */
-    var logLevel by remember { mutableStateOf(1) }
     var text by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
-    var done by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf(listOf<Uri>()) }
-    // 渠道在进页时读一次缓存（和名单同一次请求写入），不再单独打网络
+    var sentOk by remember { mutableStateOf(false) }
+    /* 页内两态：填新的 / 看我提过的。
+       不另开路由 —— 这条路只有这一个分叉，多一个 Route 要在三处文件登记，
+       而"看完记录接着再提一条"本来就是在同一个页面里来回。 */
+    var view by remember { mutableStateOf("form") }
+    var mine by remember { mutableStateOf<List<MyFeedback>>(emptyList()) }
+    var mineLoading by remember { mutableStateOf(false) }
+    var mineLoaded by remember { mutableStateOf(false) }
     val channels = remember { ContributorsApi.channels(ctx) }
 
-    // 系统相册选择器：不用申请存储权限（minSdk 33 走 PhotoPicker 本身就不要权限）
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(4)
     ) { uris ->
@@ -802,24 +808,35 @@ private fun ProposePage(onBack: () -> Unit) {
         }
     }
 
+    fun loadMine() {
+        if (mineLoading) return
+        mineLoading = true
+        scope.launch {
+            mine = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ContributorsApi.mine(ctx)
+            }
+            mineLoading = false
+            mineLoaded = true
+        }
+    }
+
     fun submit() {
         if (sending) return
         val body = text.trim()
         if (body.length < 4) {
-            err = "多写两句吧，太短了看不出你想要什么"
+            err = "最少 4 个字，说清楚想要什么或者哪儿不对"
             return
         }
         err = ""
         sending = true
-        val act = com.hyperflowplus.demu.DemuActivation
         val ver = runCatching {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
         }.getOrNull().orEmpty()
-        val log = buildSubmitLog(ctx, logLevel)
+        // 日志不让人选档位了：默认按"详细"整份带上，定位问题少一次来回
+        val log = buildSubmitLog(ctx, 2)
         val shots = picked.toList()
         scope.launch {
             val e = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                // 图先单张传（拿 id），再和正文一起提交：一张几 MB 塞进同一个请求容易超时
                 val ids = ArrayList<String>()
                 for (u in shots) {
                     val bytes = compressForUpload(ctx, u)
@@ -842,51 +859,117 @@ private fun ProposePage(onBack: () -> Unit) {
                 )
             }
             sending = false
-            if (e == null) done = true else err = e
+            if (e == null) {
+                // 提交成功就地清干净，弹窗关掉就能接着提下一条
+                text = ""
+                picked = emptyList()
+                sentOk = true
+                view = "form"
+            } else {
+                err = e
+            }
         }
     }
 
+    // MIUI X 原生弹窗收口：不再为"提交成功"单开一页
+    ConfirmDialog(
+        show = sentOk,
+        title = "收到了",
+        content = "已经连同账号、设备和运行日志一起存进后台，不用再补一句我用的是什么手机。\n\n" +
+                "以后还想提，或者想看这条的进度，点右上角三个点 →「我的反馈」。",
+        singleConfirmText = "知道啦",
+        onConfirm = { sentOk = false },
+        onDismiss = { sentOk = false }
+    )
+
     KsuPage(
-        title = "提个建议",
-        onBack = onBack,
-        largeTitle = if (done) "记下了" else "提个建议",
-        subtitle = if (done) "谢谢，这条会有人看" else "不用填账号，发过来就行"
+        title = if (view == "mine") "我的反馈" else "提个建议",
+        onBack = if (view == "mine") ({ view = "form" }) else onBack,
+        largeTitle = if (view == "mine") "我的反馈" else "提个建议",
+        subtitle = if (view == "mine") "提过的都在这，进度跟着后台走" else null,
+        actions = {
+            HfGlassMenu(
+                icon = MiuixIcons.More,
+                contentDescription = "更多",
+                backdrop = LocalPageBackdrop.current,
+                entries = listOf(
+                    if (view == "mine") {
+                        DropdownItem(
+                            text = "再提一条",
+                            onClick = {
+                                view = "form"
+                                err = ""
+                            }
+                        )
+                    } else {
+                        DropdownItem(
+                            text = "我的反馈",
+                            onClick = {
+                                view = "mine"
+                                loadMine()
+                            }
+                        )
+                    }
+                )
+            )
+        }
     ) {
-        if (done) {
-            item(key = "done") {
-                Card(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Column(Modifier.padding(16.dp)) {
+        if (view == "mine") {
+            if (mineLoading) {
+                item(key = "mine_loading") {
+                    Card(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                    ) {
                         Text(
-                            "收到了",
-                            style = MiuixTheme.textStyles.title4,
-                            color = MiuixTheme.colorScheme.onBackground
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "已经连账号和设备的上下文一起存进后台，不用再补一句我用的是某某手机。" +
-                                "\n\n后来这条被采纳、并且真做进某个版本，就会把你的名字和版本" +
-                                "记进上面那份名单。",
+                            "正在翻记录…",
                             style = MiuixTheme.textStyles.body2,
-                            lineHeight = 20.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(16.dp)
                         )
-                        Spacer(Modifier.height(16.dp))
-                        Button(
-                            onClick = onBack,
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("回致谢页") }
                     }
                 }
+            } else if (mine.isEmpty()) {
+                item(key = "mine_empty") {
+                    Card(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                    ) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                "这里还是空的",
+                                style = MiuixTheme.textStyles.title4,
+                                color = MiuixTheme.colorScheme.onBackground
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "激活之后提的反馈都会记在这里；卸载重装、重新激活也翻得回来。" +
+                                    "作者从别处（评论、私信）收进来的一条也会出现在这儿。",
+                                style = MiuixTheme.textStyles.body2,
+                                lineHeight = 20.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                    }
+                }
+            } else {
+                mine.forEach { f ->
+                    item(key = "mine_${f.id}") { FeedbackCard(f) }
+                }
+            }
+            item(key = "mine_again") {
+                Button(
+                    onClick = { view = "form" },
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) { Text("再提一条") }
             }
         } else {
-            // 类型 + 日志档位：照设置页「界面外观」那种设置行 + 玻璃下拉。
-            // 原来那两颗自画胶囊只在两个选项时勉强好看，日志再加一档就排不下了。
-            item(key = "kind") {
+            item(key = "form") {
                 Card(
                     Modifier
                         .fillMaxWidth()
@@ -905,52 +988,45 @@ private fun ProposePage(onBack: () -> Unit) {
                                 err = ""
                             }
                         )
-                        GlassDropdownPreference(
-                            title = "附带日志",
-                            summary = when (logLevel) {
-                                0 -> "只发上面写的内容，不带任何运行信息"
-                                1 -> "再带上系统版本、运行时长、激活时间"
-                                else -> "简要之外再加最近 20 条操作记录（激活、校验、取消等）"
-                            },
-                            items = listOf("不带", "简要", "详细"),
-                            selectedIndex = logLevel,
-                            backdrop = LocalPageBackdrop.current,
-                            onSelectedIndexChange = { i -> logLevel = i; err = "" }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
                         )
-                    }
-                }
-            }
-            item(key = "form") {
-                Card(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        TextField(
-                            value = text,
-                            onValueChange = { text = it; err = "" },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = if (kind == "新功能") "想要个什么功能，怎么用着更顺" else "在哪儿出的问题，点了什么、看到什么",
-                            singleLine = false
-                        )
-                        if (err.isNotBlank()) {
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                err,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.error
+                        Column(Modifier.padding(16.dp)) {
+                            TextField(
+                                value = text,
+                                onValueChange = { text = it; err = "" },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = if (kind == "新功能") "想要个什么功能，怎么用着更顺"
+                                else "在哪儿出的问题，点了什么、看到什么",
+                                singleLine = false
                             )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "最少 4 个字。",
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                            if (err.isNotBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    err,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.error
+                                )
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Button(
+                                onClick = { submit() },
+                                colors = ButtonDefaults.buttonColorsPrimary(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (sending) "提交中…" else "提交") }
                         }
-                        Spacer(Modifier.height(16.dp))
-                        Button(
-                            onClick = { submit() },
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (sending) "提交中…" else "提交") }
                     }
                 }
             }
+
             // 附图：截图贴不过来的时候，能拍一张比手打一段更省事
             item(key = "images") {
                 Card(
@@ -970,7 +1046,7 @@ private fun ProposePage(onBack: () -> Unit) {
                                 picked.forEach { u ->
                                     Box {
                                         Thumb(u, 64.dp)
-                                        // 点缩略图 = 删掉这张（不多挂一个删除键，小图上塞不下）
+                                        // 点缩略图 = 删掉这张（小图上塞不下删除键）
                                         Box(
                                             Modifier
                                                 .matchParentSize()
@@ -1064,11 +1140,9 @@ private fun ProposePage(onBack: () -> Unit) {
                         Text(
                             "· 你的酷安账号（就是激活时那个，不用再填）\n" +
                                 "· 设备型号、澎湃 OS 版本、模块版本\n" +
-                                "· 日志按上面选的档位：不带 / 简要（运行多久、激活时间）/ " +
-                                "详细（再加最近 20 条操作记录）\n" +
+                                "· 运行日志（激活、关注校验这些记录都在里面）\n" +
                                 "· 你自己挑的那几张图\n\n" +
-                                "只带这些，方便直接定位问题，不收集其它内容。\n" +
-                                "不想在这儿写，也可以从上面的渠道直接找我。",
+                                "只带这些，方便直接定位问题，不收集其它内容。",
                             style = MiuixTheme.textStyles.footnote1,
                             lineHeight = 18.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -1077,6 +1151,137 @@ private fun ProposePage(onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** 一条我提过的反馈：状态、时间、正文、作者回复、附图数 */
+@Composable
+private fun FeedbackCard(f: MyFeedback) {
+    val stateText = when (f.state) {
+        "new" -> "已收到"
+        "reading" -> "在看"
+        "accepted" -> "已采纳"
+        "done" -> "已上线"
+        "rejected" -> "暂不采纳"
+        else -> f.state
+    }
+    val stateColor = when (f.state) {
+        "done", "accepted" -> MiuixTheme.colorScheme.primary
+        "rejected" -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+        else -> MiuixTheme.colorScheme.primary.copy(alpha = 0.75f)
+    }
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    f.kind.ifBlank { "反馈" },
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+                Text(
+                    stateText,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = stateColor
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                f.text,
+                style = MiuixTheme.textStyles.body2,
+                lineHeight = 20.sp,
+                color = MiuixTheme.colorScheme.onBackground
+            )
+            if (f.result.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "作者回复：" + f.result,
+                    style = MiuixTheme.textStyles.footnote1,
+                    lineHeight = 18.sp,
+                    color = MiuixTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                buildString {
+                    append(fmtFeedbackTime(f.at))
+                    if (f.version.isNotBlank()) append(" · 提交于 ").append(f.version)
+                    if (f.images.isNotEmpty()) append(" · 附图 ").append(f.images.size).append(" 张")
+                },
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f)
+            )
+        }
+    }
+}
+
+/** 秒级时间戳 → "01-02 17:20"，不引日期库 */
+private fun fmtFeedbackTime(sec: Long): String {
+    if (sec <= 0L) return "时间未知"
+    return runCatching {
+        java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
+            .format(java.util.Date(sec * 1000))
+    }.getOrDefault("时间未知")
+}
+
+/**
+ * 渠道图标：装了对应 App 就用真实图标（酷安），
+ * 没装或者本来就不是 App（GitHub / 邮箱）就退成一句字母圆底 ——
+ * 以前这里直接留空，只剩文字缩在右边，看着像漏了一张图。
+ */
+@Composable
+private fun ChannelIcon(ch: FeedbackChannel, size: Dp) {
+    val ctx = LocalContext.current
+    var bmp by remember(ch.pkg) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(ch.pkg) {
+        if (ch.pkg.isBlank()) return@LaunchedEffect
+        bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val drawable = ctx.packageManager.getApplicationIcon(ch.pkg)
+                val px = 128
+                val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(out)
+                drawable.setBounds(0, 0, px, px)
+                drawable.draw(canvas)
+                out
+            }.getOrNull()
+        }
+    }
+    val b = bmp
+    if (b != null) {
+        Image(
+            bitmap = b.asImageBitmap(),
+            contentDescription = null,
+            modifier = Modifier.size(size),
+            contentScale = ContentScale.Fit
+        )
+        return
+    }
+    val letter = when {
+        ch.label.contains("github", true) -> "GH"
+        ch.label.contains("邮") || ch.url.startsWith("mailto:", true) -> "@"
+        ch.label.isBlank() -> "?"
+        else -> ch.label.take(1)
+    }
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.08f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            letter,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.8f)
+        )
     }
 }
 
@@ -1091,7 +1296,7 @@ private fun ChannelRow(ch: FeedbackChannel, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        AppIcon(pkg = ch.pkg, size = 24.dp)
+        ChannelIcon(ch, 24.dp)
         Column(Modifier.weight(1f)) {
             Text(
                 ch.label,
@@ -1131,12 +1336,61 @@ private fun ChannelRow(ch: FeedbackChannel, onClick: () -> Unit) {
 fun ContactsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val channels = remember { ContributorsApi.channels(ctx) }
+    // 作者头像：酷安头像按 UID 拼，几个尺寸都试一遍；全挂就用 GitHub 头像兜底
+    val authorAvatars = remember {
+        val base = ContributorsApi.coolapkAvatarBase("4112338")
+        listOf(
+            "${base}_avatar_big.jpg",
+            "${base}_avatar_512.jpg",
+            "${base}_avatar.jpg",
+            "https://github.com/wjx2951874.png?size=200"
+        )
+    }
     KsuPage(
         title = "联系作者",
         onBack = onBack,
         largeTitle = "联系作者",
-        subtitle = "问题、想法、要删数据，都从这儿找我"
+        subtitle = "有问题、有想法，随便挑一个渠道"
     ) {
+        /* 作者卡：头像和昵称都放大（以前这里只剩一行灰字，
+           头像早没了 —— 酷安那几条反而是小的，主次反了） */
+        item(key = "author") {
+            Card(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                    ) {
+                        RemoteAvatar(authorAvatars, 64.dp)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "翰德姆",
+                            fontSize = 22.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onBackground
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "sun2951874 · HyperFlow 作者",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
+            }
+        }
         item(key = "list") {
             Card(
                 Modifier
