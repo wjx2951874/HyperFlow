@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,6 +96,8 @@ private data class FeatureState(
     val ok: Boolean,
     val serviceOff: Boolean,
     val notInstalled: Boolean,
+    /** 公共前提（系统框架 / 设备互联）没满足，功能再怎么勾也跑不起来 */
+    val blockedByBase: Boolean = false,
 )
 
 @Composable
@@ -253,19 +256,29 @@ fun EnvCheckScreen(
         }
     }
 
+    /* 公共前提：系统框架 + 设备互联（com.milink.service）。
+     * 用户原话"作用域设备互联不管是哪个功能开启都需要的" —— 它和系统框架一样是
+     * 所有流转的前提，属于基础环境，不能跟"电话界面/分身服务"这种按功能才要的作用域并列。
+     * 所以功能判定统一先过这两项：基础没过，功能就算勾了对应作用域也跑不起来。 */
+    val baseScopeOk = scopeWorks &&
+            scoped(ModuleFrameworkState.FRAMEWORK) &&
+            scoped("com.milink.service")
+    val baseScopeMissing = !baseScopeOk
+
     val featureStates = features.map { f ->
         val off = disabled.contains(f.needPkg)
         FeatureState(
             feature = f,
-            ok = f.installed && scoped(f.needPkg) && scopeWorks && !off,
+            ok = f.installed && baseScopeOk && scoped(f.needPkg) && !off,
             serviceOff = off,
             notInstalled = !f.installed,
+            blockedByBase = baseScopeMissing,
         )
     }
     val readyCount = featureStates.count { it.ok }
     val totalCount = featureStates.size
 
-    // 基础环境：这些不是"功能"，是所有功能的前提，所以排在最上面
+    // 基础环境：不是"功能"，是所有功能的前提，缺一项功能就白开 —— 所以最上面、单独成段
     val baseRows = listOf(
         Triple(
             "Root 权限",
@@ -291,32 +304,34 @@ fun EnvCheckScreen(
             },
             lspdAlive,
         ),
+        Triple(
+            "系统框架作用域",
+            if (scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks) "已授权 · android"
+            else "没勾 android",
+            scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks,
+        ),
+        Triple(
+            appLabels["com.milink.service"] ?: "设备互联",
+            when {
+                !milinkInstalled -> "未安装"
+                !scoped("com.milink.service") || !scopeWorks -> "已安装 · 作用域没勾"
+                else -> "已安装 · 已授权"
+            },
+            milinkInstalled && scoped("com.milink.service") && scopeWorks,
+        ),
     )
 
-    /* 授权范围：把要勾的作用域单独列一栏。
-     *
-     * 原来「互联服务」「系统框架」混在基础环境里，跟 Root、守护进程这种"运行前提"
-     * 摆在一起，勾没勾看着像设置项 —— 用户说"分配配置不合理"就是指这个。
-     * 现在运行环境（Root/模块/守护）和授权范围（各作用域）分开，各有各的判定。 */
+    /* 按功能需要的作用域：这些是"开了哪个功能才需要哪一项"，
+     * 不参与基础环境判定；没开对应功能就不算问题，开了才在功能行里标出来。 */
     val scopeRows = buildList {
-        add(ScopeRow("系统框架", "android", true, scoped(ModuleFrameworkState.FRAMEWORK) && scopeWorks))
-        if (milinkInstalled || scoped("com.milink.service")) {
-            add(
-                ScopeRow(
-                    appLabels["com.milink.service"] ?: "互联服务",
-                    "com.milink.service",
-                    milinkInstalled,
-                    scoped("com.milink.service") && scopeWorks
-                )
-            )
-        }
         if (incallInstalled || scoped("com.android.incallui")) {
             add(
                 ScopeRow(
                     appLabels["com.android.incallui"] ?: "电话界面",
                     "com.android.incallui",
                     incallInstalled,
-                    scoped("com.android.incallui") && scopeWorks
+                    scoped("com.android.incallui") && scopeWorks,
+                    hint = "「解锁时流转」用它转来电",
                 )
             )
         }
@@ -326,7 +341,8 @@ fun EnvCheckScreen(
                     appLabels["com.xiaomi.mirror"] ?: "分身服务",
                     "com.xiaomi.mirror",
                     mirrorInstalled,
-                    scoped("com.xiaomi.mirror") && scopeWorks
+                    scoped("com.xiaomi.mirror") && scopeWorks,
+                    hint = "「应用双开流转」用它拉分身通知",
                 )
             )
         }
@@ -336,14 +352,13 @@ fun EnvCheckScreen(
                     appLabels["com.xiaomi.trustservice"] ?: "信任服务",
                     "com.xiaomi.trustservice",
                     trustInstalled,
-                    scoped("com.xiaomi.trustservice") && scopeWorks
+                    scoped("com.xiaomi.trustservice") && scopeWorks,
+                    hint = "「妙享直通」用它免输密码",
                 )
             )
         }
     }
-    val runIssues = baseRows.count { it.third == false }
-    val scopeIssues = scopeRows.count { !it.scoped }
-    val baseIssues = runIssues + scopeIssues
+    val baseIssues = baseRows.count { it.third == false }
 
     KsuPage(
         title = "环境检测",
@@ -406,8 +421,9 @@ fun EnvCheckScreen(
         // 基础环境有缺：红色只出现在这张外层提醒上，卡里那些行不再整片染红
         if (baseIssues > 0) {
             item(key = "envAlert") {
-                val badNames = (baseRows.filter { it.third == false }.map { it.first } +
-                        scopeRows.filter { !it.scoped }.map { it.label }).joinToString("、")
+                val badNames = baseRows.filter { it.third == false }
+                    .map { it.first }
+                    .joinToString("、")
                 NoticeCard(
                     title = "基础环境有 $baseIssues 项没就绪",
                     // 缺什么就直说下一步该干嘛，不写空泛的"这些是前提"
@@ -423,7 +439,7 @@ fun EnvCheckScreen(
             }
         }
 
-        item(key = "runTitle") { SmallTitle("运行环境") }
+        item(key = "runTitle") { SmallTitle("基础环境 · 缺一项都不行") }
         item(key = "runList") {
             SectionCard {
                 baseRows.forEachIndexed { i, row ->
@@ -432,7 +448,9 @@ fun EnvCheckScreen(
                         icon = when (i) {
                             0 -> Icons.Filled.Lock
                             1 -> Icons.Filled.Settings
-                            else -> Icons.Filled.Memory
+                            2 -> Icons.Filled.Memory
+                            3 -> Icons.Filled.Settings
+                            else -> Icons.Filled.Share
                         },
                         title = row.first,
                         detail = row.second,
@@ -445,7 +463,7 @@ fun EnvCheckScreen(
                 }
             }
         }
-        item(key = "scopeTitle") { SmallTitle("授权范围") }
+        item(key = "scopeTitle") { SmallTitle("按功能需要的作用域") }
         item(key = "scopeList") {
             SectionCard {
                 scopeRows.forEachIndexed { i, r ->
@@ -467,7 +485,7 @@ fun EnvCheckScreen(
         }
         item(key = "scopeHint") {
             Text(
-                "点一行就能复制包名，去 LSPosed 里勾上。「系统框架」是所有流转的入口，这个不勾，功能全都不动。",
+                "开哪个功能才需要对应那一项，没开就不算问题。上面那张基础环境表里如果「系统框架作用域」和「设备互联」没勾，所有流转都不会动 —— 它们才是前提。",
                 style = MiuixTheme.textStyles.footnote1,
                 lineHeight = 18.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
@@ -554,6 +572,8 @@ private data class ScopeRow(
     val pkg: String,
     val installed: Boolean,
     val scoped: Boolean,
+    /** 哪个功能要用它（这栏本来就是"按功能需要"） */
+    val hint: String = "",
 )
 
 /**
@@ -700,6 +720,15 @@ private fun ScopeRowView(row: ScopeRow, onCopy: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp)
             )
+            if (row.hint.isNotBlank()) {
+                Text(
+                    row.hint,
+                    style = MiuixTheme.textStyles.footnote1,
+                    lineHeight = 16.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         StatePill(label, color)
@@ -737,7 +766,7 @@ private fun EnvHero(
         else -> "还有 ${total - ready} 项缺条件"
     }
     val sub = when {
-        baseIssues > 0 -> "下面标红的先弄，弄完功能才有意义。"
+        baseIssues > 0 -> "基础环境不过，功能开了也是白开，先弄下面那段标红的。"
         noFeature -> "功能要你自己去「功能」页打开，开了才会出现在下面。"
         ready == total -> "不用再动了，去另一台设备上试就行。"
         else -> "缺的那几项在下面写了要勾哪个包。"
@@ -924,6 +953,7 @@ private fun FeatureRow(
     val serviceOff = state.serviceOff
     val notInstalled = state.notInstalled
     val dotColor = when {
+        state.blockedByBase -> ERR_RED
         serviceOff -> ERR_RED
         notInstalled -> WARN_ORANGE
         ok -> OK_GREEN
@@ -944,6 +974,7 @@ private fun FeatureRow(
             Spacer(Modifier.width(10.dp))
             StatePill(
                 when {
+                    state.blockedByBase -> "基础未就绪"
                     serviceOff -> "服务已停用"
                     notInstalled -> "依赖未安装"
                     ok -> "已生效"
@@ -957,6 +988,8 @@ private fun FeatureRow(
             Spacer(Modifier.height(5.dp))
             Text(
                 when {
+                    state.blockedByBase ->
+                        "系统框架作用域或设备互联还没勾，说它是所有流转的入口一点不夸张 —— 先把上面那两项补上"
                     serviceOff -> "「${feature.needLabel}」已被系统停用，勾选作用域也不会生效"
                     // 包名在部分机型上本来就不一样，勾作用域也救不回来，所以只说事实、不给胶囊
                     notInstalled -> "系统内未检测到「${feature.needLabel}」，该功能不会生效"
@@ -966,7 +999,7 @@ private fun FeatureRow(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
             // 要勾的包名做成一个能点的胶囊：点一下复制，去 LSPosed 粘贴即可
-            if (!serviceOff && !notInstalled) {
+            if (!serviceOff && !notInstalled && !state.blockedByBase) {
                 Spacer(Modifier.height(7.dp))
                 Row(
                     modifier = Modifier
