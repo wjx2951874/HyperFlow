@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
-import top.yukonga.miuix.kmp.icon.extended.Ok
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -62,10 +62,8 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /** 分组标题（设置/消息/首页分组用）；onTitleClick 非空时支持无反馈连点机关入口 */
 @Composable
@@ -100,7 +98,7 @@ fun GroupTitle(text: String, onTitleClick: (() -> Unit)? = null) {
  */
 @Composable
 fun HfGlassMenu(
-    icon: ImageVector,
+    icon: Painter,
     contentDescription: String,
     entries: List<DropdownItem>,
     tint: Color = MiuixTheme.colorScheme.onBackground,
@@ -125,7 +123,7 @@ fun HfGlassMenu(
             backdrop = effectiveBackdrop,
             anchorContent = {
                 Icon(
-                    imageVector = icon,
+                    painter = icon,
                     contentDescription = null,
                     modifier = Modifier.size(22.dp),
                     tint = tint
@@ -161,8 +159,7 @@ fun HfGlassMenu(
                         )
                         Spacer(Modifier.weight(1f))
                         if (entry.selected) {
-                            Icon(
-                                imageVector = MiuixIcons.Ok,
+                            Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok, defaultSize = 18.dp),
                                 contentDescription = null,
                                 tint = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
@@ -183,7 +180,7 @@ fun HfGlassMenu(
         ),
     ) {
         Icon(
-            imageVector = icon,
+            painter = icon,
             contentDescription = contentDescription,
             modifier = Modifier
                 .size(22.dp)
@@ -405,7 +402,7 @@ fun HfAnchoredMenu(
 }
 
 /**
- * 全局统一返回键（1.2.0-beta8）：官方 [GlassIconButton]，圆形玻璃底 + MiuixIcons.Back。
+ * 全局统一返回键（1.2.0-beta8）：官方 [GlassIconButton]，圆形玻璃底 + Back。
  *
  * 过去这里是普通 IconButton，只有一根裸箭头——官方文档写明顶栏
  * `navigationIcon` 槽要用 GlassIconButton 才有玻璃底。所有二级页共用本函数，
@@ -430,8 +427,7 @@ fun MiuixBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         /* KSU 二级页同款箭头观感：Symbol 细线版本版没有，取 Light 细线变体 22dp。
          * 别再换成 extended 的 28dp —— 那支箭在 40dp 圆底里会怼到边缘。 */
-        Icon(
-            imageVector = MiuixIcons.Light.ChevronBackward,
+        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 22.dp),
             contentDescription = "返回",
             modifier = Modifier.size(22.dp)
         )

@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -66,11 +67,10 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 // 环境检测三态色：绿=通过 黄=部分 红=关键缺失
 private val CGreen = Color(0xFF34C759)
@@ -1160,7 +1160,10 @@ private fun EnvItem(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    if (ok) MiuixIcons.Regular.Ok else MiuixIcons.Regular.Close,
+                    painter = rememberSymbolPainter(
+                        if (ok) MiuixIcons.Symbol.Ok else MiuixIcons.Symbol.Close,
+                        defaultSize = 15.dp,
+                    ),
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
                     tint = Color.White

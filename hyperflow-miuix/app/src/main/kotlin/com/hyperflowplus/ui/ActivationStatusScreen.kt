@@ -50,8 +50,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -60,6 +58,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 private val CWarn = Color(0xFFFF9500)
 
@@ -127,7 +127,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
             /* 退出类动作都收进右上角三个点（消息页同一套玻璃面板）：
                平时不占版面，点了才展开；两个动作的后果都在各自的确认浮层里写清楚。 */
             HfGlassMenu(
-                icon = MiuixIcons.More,
+                icon = rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 22.dp),
                 contentDescription = "更多",
                 backdrop = LocalPageBackdrop.current,
                 entries = buildList {

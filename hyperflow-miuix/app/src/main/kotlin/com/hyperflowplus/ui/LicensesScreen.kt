@@ -54,8 +54,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -69,6 +67,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /** 开源库条目 */
 private data class Lib(
@@ -902,7 +902,7 @@ fun ProposePage(onBack: () -> Unit) {
         },
         actions = {
             HfGlassMenu(
-                icon = MiuixIcons.More,
+                icon = rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 22.dp),
                 contentDescription = "更多",
                 backdrop = LocalPageBackdrop.current,
                 entries = listOfNotNull(

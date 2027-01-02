@@ -55,9 +55,6 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -67,6 +64,8 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import com.hyperflowplus.ui.HyperDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /** 时间解析结果缓存（排序比较会调用 O(n log n) 次） */
 private val CONV_TIME_CACHE = java.util.concurrent.ConcurrentHashMap<String, Long>(256)
@@ -572,7 +571,7 @@ fun ConversationTopBar(
         actions = {
             // 排序：官方玻璃版下拉（HfGlassMenu 封装），弹层真模糊
             HfGlassMenu(
-                icon = MiuixIcons.More,
+                icon = rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 22.dp),
                 contentDescription = "更多",
                 tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f),
                 entries = listOf(

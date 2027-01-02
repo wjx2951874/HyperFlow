@@ -60,10 +60,6 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.icon.extended.Filter
-import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.NavigationBar
@@ -110,6 +106,8 @@ import com.hyperflowplus.ui.OnboardingScreen
 import com.hyperflowplus.ui.syncCapturedAuth
 import com.hyperflowplus.ui.SettingsScreen
 import com.hyperflowplus.ui.ThemeSettingsScreen
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /** HyperFlow —— Miuix(Compose) 全量重写入口（AndroidLiquidGlass 玻璃） */
 class MainActivity : ComponentActivity() {
@@ -392,7 +390,7 @@ Scaffold(
                             val dim = if (curSort.startsWith("name")) "name" else "time"
                             val desc = curSort.endsWith("desc")
                             HfGlassMenu(
-                                icon = MiuixIcons.More,
+                                icon = rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 22.dp),
                                 contentDescription = "更多",
                                 entries = listOf(
                                         DropdownItem(

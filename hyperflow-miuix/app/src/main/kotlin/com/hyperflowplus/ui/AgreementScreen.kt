@@ -37,8 +37,6 @@ import kotlinx.coroutines.delay
 import com.hyperflowplus.demu.DemuActivation
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -50,6 +48,8 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * 用户协议与隐私政策 · 全文页。
@@ -166,7 +166,7 @@ fun AgreementScreen(
                同意过的才给这一项，点开是 HfGlassMenu 的玻璃面板。 */
             if (allowWithdraw && agreed) {
                 HfGlassMenu(
-                    icon = MiuixIcons.More,
+                    icon = rememberSymbolPainter(MiuixIcons.Symbol.More, defaultSize = 22.dp),
                     contentDescription = "更多",
                     backdrop = LocalPageBackdrop.current,
                     entries = listOf(

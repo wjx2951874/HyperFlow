@@ -46,9 +46,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * 环境检测（beta42 整页重做）。
@@ -400,8 +399,7 @@ fun EnvCheckScreen(
                 },
                 size = 40.dp
             ) {
-                Icon(
-                    imageVector = MiuixIcons.Light.Refresh,
+                Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh, defaultSize = 20.dp),
                     contentDescription = "重新检测",
                     modifier = Modifier.size(20.dp),
                     tint = MiuixTheme.colorScheme.onBackground.copy(alpha = if (checking) 0.3f else 1f)

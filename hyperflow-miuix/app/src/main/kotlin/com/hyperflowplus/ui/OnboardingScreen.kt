@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -94,11 +95,8 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
-import top.yukonga.miuix.kmp.icon.extended.Lock
-import top.yukonga.miuix.kmp.icon.extended.Unlock
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 /**
  * 首次启动引导，四步：
@@ -317,7 +315,7 @@ fun OnboardingScreen(state: HFState) {
                     STEP_WELCOME -> WelcomePage(onContinue = { step = STEP_TERMS })
 
                     STEP_TERMS -> StepPage(
-                        icon = MiuixIcons.Lock,
+                        icon = rememberSymbolPainter(MiuixIcons.Symbol.Lock, defaultSize = 64.dp),
                         title = "条款与声明",
                         subtitle = "同意之前，先看清这三件事",
                     ) {
@@ -487,8 +485,7 @@ private fun OnboardingHeader(onBack: () -> Unit, progress: Float = 0f) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = MiuixIcons.ChevronBackward,
+                Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 24.dp),
                     contentDescription = "上一步",
                     tint = MiuixTheme.colorScheme.onSurface,
                 )
@@ -518,7 +515,7 @@ private fun OnboardingHeader(onBack: () -> Unit, progress: Float = 0f) {
 /** 中间步骤统一布局：图标 + 标题 + 副标题，下面是可滚动卡片区。 */
 @Composable
 private fun StepPage(
-    icon: ImageVector,
+    icon: Painter,
     title: String,
     subtitle: String,
     content: @Composable ColumnScope.() -> Unit,
@@ -531,7 +528,7 @@ private fun StepPage(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            imageVector = icon,
+            painter = icon,
             contentDescription = null,
             tint = MiuixTheme.colorScheme.primary,
             modifier = Modifier.size(64.dp),
@@ -1806,7 +1803,7 @@ private fun AlreadyActivatedPage() {
     val at = DemuActivation.activatedAt(ctx)
 
     StepPage(
-        icon = MiuixIcons.Unlock,
+        icon = rememberSymbolPainter(MiuixIcons.Symbol.Unlock, defaultSize = 64.dp),
         title = "已经激活过了",
         subtitle = "这台机器绑着账号，不用再填一次",
     ) {
