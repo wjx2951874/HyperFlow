@@ -47,6 +47,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.Icon
@@ -84,7 +85,8 @@ fun LiquidBottomBar(
     val lensAmount = with(density) { (if (liquid) 24.dp else 7.dp).toPx() }
     val dotLensHeight = with(density) { 10.dp.toPx() }
     val dotLensAmount = with(density) { 12.dp.toPx() }
-    val surfaceTint = if (dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.12f)
+    // 只留一点点提亮：白色 tint 叠多了会把采样画面压平成一块白板（beta83 就是这样）
+    val surfaceTint = if (dark) Color.White.copy(alpha = 0.03f) else Color.White.copy(alpha = 0.04f)
 
     Box(
         modifier = Modifier
@@ -114,6 +116,8 @@ fun LiquidBottomBar(
                             chromaticAberration = liquid,
                         )
                     },
+                    // 库自带的高光（bloom 描边）显式开启：白底上全靠它把玻璃的边勾出来
+                    highlight = { Highlight.Default },
                     onDrawSurface = { drawRect(surfaceTint) },
                 )
             } else {
@@ -135,7 +139,7 @@ fun LiquidBottomBar(
                     label = "liquidDot",
                 )
                 val dotShape = RoundedCornerShape(percent = 50)
-                val dotSurface = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.64f)
+                val dotSurface = if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.42f)
                 val dotModifier = if (backdrop != null) {
                     Modifier.drawBackdrop(
                         backdrop = backdrop,
@@ -151,6 +155,7 @@ fun LiquidBottomBar(
                                 blur(with(density) { 6.dp.toPx() })
                             }
                         },
+                        highlight = { Highlight.Default },
                         innerShadow = {
                             InnerShadow(
                                 radius = 8.dp,

@@ -502,6 +502,15 @@ Scaffold(
                         Modifier
                             .fillMaxSize()
                             .background(MiuixTheme.colorScheme.surface)
+                            // 悬浮 / 液态两态：外层单独录一份给 Backdrop 库。
+                            // 必须与下面 miuix 的录制节点分开 —— 两个 LayerBackdropNode 挂在
+                            // 同一个节点上会各跑一次 recordLayer(drawContent())，互相把对方的
+                            // graphicsLayer 重放卷进去，底栏采样到的是空纹理（白/黑、看不见）。
+                            .then(
+                                if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "floating") {
+                                    Modifier.liquidLayerBackdrop(liquidBackdrop)
+                                } else Modifier
+                            )
                     ) {
                         // 录制容器（v0.5.10.1 结构）：
                         // 液态玻璃开启时，只把【页面内容】录进 glassBackdrop。
@@ -523,12 +532,6 @@ Scaffold(
                                     MainHolder.scrollTick
                                 }
                                 .layerBackdrop(glassBackdrop)   // 始终挂载：设置页玻璃下拉弹层也要采样页面内容
-                                // 悬浮 / 液态两态：同一内容再录给 Backdrop 库（只在用到时挂，避免常态双录）
-                                .then(
-                                    if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "floating") {
-                                        Modifier.liquidLayerBackdrop(liquidBackdrop)
-                                    } else Modifier
-                                )
                         ) {
                             // 弹窗与顶栏菜单的 backdrop 由 Scaffold 外层的 provider 统一提供
                             if (conversation != null) {
