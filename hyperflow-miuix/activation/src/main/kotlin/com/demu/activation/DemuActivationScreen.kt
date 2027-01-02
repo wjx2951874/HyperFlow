@@ -165,6 +165,11 @@ fun DemuActivationScreen(
     preview: Boolean = false,
     onActivate: (nickname: String, uid: String?) -> Unit,
     onReport: (String, Map<String, String>) -> Unit = { _, _ -> },
+    /**
+     * 宿主想给第一页一个「上一步」时传它（引导流程里退回上一步用）。
+     * 传 null 就不显示——独立打开激活页时本来没有可退回的上一层。
+     */
+    onExit: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
@@ -626,6 +631,11 @@ fun DemuActivationScreen(
                         title = "激活",
                         largeTitle = "激活",
                         scrollBehavior = behavior,
+                        navigationIcon = if (onExit != null) {
+                            {
+                                DemuBackButton(backdrop = pageBackdrop) { onExit() }
+                            }
+                        } else null,
                     )
                 } else if (step == Step.ACCOUNT) {
                     GlassTopAppBar(
@@ -1398,9 +1408,9 @@ private fun AccountStep(
                         text = b.title.ifBlank {
                             copy["field_title_${platform.id}"] ?: platform.fieldTitle
                         },
-                        fontSize = 26.sp,
+                        fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
-                        lineHeight = 34.sp,
+                        lineHeight = 40.sp,
                     )
                     Spacer(Modifier.height(16.dp))
                     TextField(
@@ -1645,9 +1655,9 @@ private fun ClaimStep(
                     text = b.title.ifBlank {
                         ActivationCopy.text(copy, "claim_title", platform = platform)
                     },
-                    fontSize = 26.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
-                    lineHeight = 34.sp,
+                    lineHeight = 40.sp,
                 )
 
                 "claimSteps" -> Column(Modifier.padding(top = 12.dp, bottom = 14.dp)) {
@@ -1910,8 +1920,9 @@ private fun DemuDialog(
         title = title.ifBlank { null },
         summary = if (scrollBody) null else summary.ifBlank { null },
         onDismissRequest = onDismissRequest,
-        // 官方在手机上默认是「贴底滑出」；系统确认弹窗是居中卡片，这里显式要居中
-        largeScreen = true,
+        /* 官方在手机上默认就是「贴底滑出」。之前这里显式 largeScreen = true 把它改成了居中卡片，
+           用户看着别扭（"它不应该在下边吗"），改回默认 —— 从底部滑出，跟系统确认弹窗一个观感。 */
+        largeScreen = false,
         surface = glassDialogSurface(backdrop = backdrop),
     ) {
         Column(

@@ -253,6 +253,9 @@ fun OnboardingScreen(state: HFState) {
             onReport = { event, _ ->
                 DemuActivation.event(context, event)
             },
+            /* 引导流程里激活不是"从天上掉下来"的第一屏：给第一页一个上一步，
+               退回最后一个功能介绍页，别让人卡在这儿出不去 */
+            onExit = { step = STEP_ACTIVATE - 1 },
         )
         return
     }
