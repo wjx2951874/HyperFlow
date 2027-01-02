@@ -26,9 +26,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.blur
-import top.yukonga.miuix.kmp.blur.drawBackdrop
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +49,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -132,54 +132,27 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
         onBack = onBack,
         largeTitle = "激活状态",
         subtitle = "绑的是谁，什么时候验过，都在这",
-        bottomBar = { glassBackdrop ->
-            /* 两个"退出"动作放同一处：都要求重来一遍，所以并排、都在这里按。
-               玻璃自己画 —— KsuPage 只把 backdrop 交出来，不提供容器。 */
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .drawBackdrop(
-                        backdrop = glassBackdrop,
-                        shape = { RoundedCornerShape(24.dp) },
-                        effects = { blur(25.dp.toPx(), 25.dp.toPx()) },
-                        onDrawSurface = {
-                            drawRect(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f))
-                        },
+        actions = {
+            /* 退出类动作都收进右上角三个点（消息页同一套玻璃面板）：
+               平时不占版面，点了才展开；两个动作的后果都在各自的确认浮层里写清楚。 */
+            HfGlassMenu(
+                icon = MiuixIcons.More,
+                contentDescription = "更多",
+                entries = listOf(
+                    DropdownItem(
+                        text = if (activated) "取消激活" else "重新激活",
+                        onClick = {
+                            if (activated) sheetMode = "deactivate"
+                            else MainHolder.onReopenOnboarding()
+                        }
+                    ),
+                    DropdownItem(
+                        text = if (agreed) "撤回同意" else "本机没有同意记录",
+                        enabled = agreed,
+                        onClick = { sheetMode = "withdraw" }
                     )
-                    .padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (activated) {
-                    Button(
-                        onClick = { sheetMode = "deactivate" },
-                        colors = ButtonDefaults.buttonColors(),
-                        modifier = Modifier.weight(1f),
-                        minHeight = 46.dp
-                    ) { Text("取消激活") }
-                } else {
-                    Button(
-                        onClick = { MainHolder.onReopenOnboarding() },
-                        colors = ButtonDefaults.buttonColors(
-                            color = MiuixTheme.colorScheme.primary,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier.weight(1f),
-                        minHeight = 46.dp
-                    ) { Text("重新激活") }
-                }
-                if (agreed) {
-                    Button(
-                        onClick = { sheetMode = "withdraw" },
-                        colors = ButtonDefaults.buttonColors(
-                            color = MiuixTheme.colorScheme.error,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier.weight(1f),
-                        minHeight = 46.dp
-                    ) { Text("撤销同意") }
-                }
-            }
+                )
+            )
         }
     ) {
         /* ---------- 绑定账号 ---------- */
