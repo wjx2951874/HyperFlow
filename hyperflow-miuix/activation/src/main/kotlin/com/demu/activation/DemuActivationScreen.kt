@@ -1,5 +1,8 @@
 package com.demu.activation
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -624,9 +627,7 @@ fun DemuActivationScreen(
                 else (claimList.firstVisibleItemScrollOffset / 320f).coerceIn(0f, 1f)
             }
         }
-        // 录制层放在整屏这一层：弹窗按屏幕坐标采样，录制层也必须是整屏，
-        // 否则原点差一个系统栏高度，弹窗上沿会糊出一条错位的横带
-        Box(Modifier.fillMaxSize().layerBackdrop(pageBackdrop)) {
+        Box(Modifier.fillMaxSize()) {
             Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
@@ -713,7 +714,11 @@ fun DemuActivationScreen(
                 }
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            /* 录制层要满足两个条件，和 KsuPage 内部一样：
+             * 1) 以屏幕为原点 —— 所以 layerBackdrop 放在 padding 之前，别让系统栏把原点推走；
+             * 2) 不含顶栏 —— 顶栏玻璃自己也在采样这份 backdrop，把它录进来会自己糊自己，
+             *    整片糊成一块（上一版就是这么翻车的）。Scaffold 的内容槽正好只含正文。 */
+            Box(Modifier.fillMaxSize().layerBackdrop(pageBackdrop).padding(padding)) {
                 when (step) {
                     Step.PLATFORM -> PlatformStep(
                         copy = copy,
@@ -1672,12 +1677,17 @@ private fun ClaimStep(
                     lineHeight = 40.sp,
                 )
 
+                "code" -> if (pending.code.isNotBlank()) {
+                    ClaimCodeCard(platform = platform, code = pending.code)
+                    Spacer(Modifier.height(18.dp))
+                }
+
                 "claimSteps" -> Column(Modifier.padding(top = 12.dp, bottom = 14.dp)) {
                     // 第 1 步的措辞后台能改；没配就用平台自己的说法
                     HowToRow(
                         index = 1,
                         text = b.items.getOrNull(0) ?: run {
-                            "用下面这个账号打开${platform.name}，把页面给的验证码发到作者任意一条${platform.talkAt}下，或者直接私信作者。"
+                            "用下面这个账号打开${platform.name}，把上面那串验证码发到作者任意一条${platform.talkAt}下，或者直接私信作者。"
                         },
                         brand = platform.brand,
                     )
@@ -1844,6 +1854,55 @@ private fun ClaimAccountCard(
 }
 
 /** 倒计时卡：这一页最要紧的东西，数字做大、条跟着平滑走。 */
+/**
+ * 验证码卡：第三页最要紧的信息。
+ *
+ * 服务端发券时带一串 code，用户发出去的内容里必须含这串码，核对时按它匹配。
+ * 之前这页压根没把 code 画出来（只有倒计时和"去留言"），用户根本不知道要发什么，
+ * 文案却在说"带验证码去发"，等于空讲。
+ */
+@Composable
+private fun ClaimCodeCard(platform: PlatformSpec, code: String) {
+    val ctx = LocalContext.current
+    GlassCard(cornerRadius = 24.dp) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "把这串发给作者，核对时按它认人",
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+                color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = code,
+                fontSize = 32.sp,
+                lineHeight = 40.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 3.sp,
+                color = platform.brand,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = {
+                    runCatching {
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("demu_code", code))
+                    }
+                },
+                colors = ButtonDefaults.buttonColorsPrimary(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = "复制验证码", fontSize = 15.sp)
+            }
+        }
+    }
+}
+
 @Composable
 private fun ClaimCountdownCard(
     platform: PlatformSpec,
