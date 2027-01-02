@@ -849,17 +849,17 @@ private fun ActivationPage(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "① 激活与填写的酷安账号绑定，仅限本人使用，不可转借、代激活或转卖。",
+                    text = "① 激活凭证绑定这台设备，仅限本人使用，不可转借、代激活或转卖。",
                     fontSize = 13.5.sp,
                     lineHeight = 19.sp,
                 )
                 Text(
-                    text = "② 不要用他人的酷安账号激活。激活记录可回溯到账号，查实后取消资格。",
+                    text = "② 别用别人的账号顶替：服务端只认该账号本人在发码后发出的新评论，代发的过不了。",
                     fontSize = 13.5.sp,
                     lineHeight = 19.sp,
                 )
                 Text(
-                    text = "③ 激活后不要取消关注。例行核对发现已取关，激活资格会被撤销，模块随即无法继续使用。",
+                    text = "③ 激活后不要取消关注。例行核对发现已取关，凭证会被收回，模块随即无法继续使用。",
                     fontSize = 13.5.sp,
                     lineHeight = 19.sp,
                 )
