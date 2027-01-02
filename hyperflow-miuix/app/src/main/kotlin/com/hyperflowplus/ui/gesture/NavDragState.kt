@@ -115,7 +115,7 @@ class NavDragState(
         val clamped = value.coerceIn(range)
         scope.launch {
             launch {
-                useValue.animateTo(clamped, useValueSpec) { trackSpeed(it) }
+                useValue.animateTo(clamped, useValueSpec) { trackSpeed(this.value) }
             }
         }
     }
