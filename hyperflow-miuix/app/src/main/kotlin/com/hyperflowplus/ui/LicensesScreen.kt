@@ -264,14 +264,6 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
         }
-        item(key = "tail") {
-            Text(
-                "点任意一个可以看它在本项目里负责什么，也能直接打开仓库。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-            )
-        }
 
     }
 
@@ -469,10 +461,12 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
             ) {
                 Row(
                     Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    // spacedBy 只对真正渲染出来的子项生效：没头像时间距自动没有，
+                    // 不用再手写 Spacer 去猜要不要补空白
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    RemoteAvatar(url = ContributorsApi.avatarUrlOf(c), fallback = c.name, size = 56.dp)
-                    Spacer(Modifier.width(16.dp))
+                    RemoteAvatar(url = ContributorsApi.avatarUrlOf(c), size = 56.dp)
                     Column(Modifier.weight(1f)) {
                         Text(
                             c.name,
@@ -642,11 +636,11 @@ private fun ContributorRow(c: Contributor, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        RemoteAvatar(url = ContributorsApi.avatarUrlOf(c), fallback = c.name, size = 40.dp)
-        Spacer(Modifier.width(12.dp))
+        RemoteAvatar(url = ContributorsApi.avatarUrlOf(c), size = 36.dp)
         Column(Modifier.weight(1f)) {
             Text(
                 c.name,
@@ -655,26 +649,34 @@ private fun ContributorRow(c: Contributor, onClick: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            // 副行回到"平台账号"这种短标识 —— 之前塞的是最近一条贡献的原文，
+            // 长起来单行省略、半截句子，和下面仓库那种整齐的两行对不上。
             Text(
-                c.latestSummary,
-                style = MiuixTheme.textStyles.body2,
+                c.handle.ifBlank { c.latestSummary },
+                style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(Modifier.width(8.dp))
         Icon(
             imageVector = Icons.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+            tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+            modifier = Modifier.size(20.dp)
         )
     }
 }
 
-/** 圆形头像：网络图没下来或没配头像时画名字首字，不留空洞 */
+/**
+ * 圆形头像：**只有真拿到图才占位**。
+ *
+ * 之前没图时画一个灰圆 + 名字首字，看着像一排空槽 —— 酷安头像域名经常 567 拦掉，
+ * 于是四个人并排四个灰圈，整页最难看的就是这块。现在拿不到就整行退回纯文字，
+ * 布局自己收起来，不靠占位符撑场面。
+ */
 @Composable
-private fun RemoteAvatar(url: String, fallback: String, size: Dp) {
+private fun RemoteAvatar(url: String, size: Dp) {
     var bmp by remember(url) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(url) {
         if (url.isNotBlank()) {
@@ -683,63 +685,13 @@ private fun RemoteAvatar(url: String, fallback: String, size: Dp) {
             }
         }
     }
-    Box(
+    val b = bmp ?: return
+    Image(
+        bitmap = b.asImageBitmap(),
+        contentDescription = null,
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.10f)),
-        contentAlignment = Alignment.Center
-    ) {
-        val b = bmp
-        if (b != null) {
-            Image(
-                bitmap = b.asImageBitmap(),
-                contentDescription = null,
-                modifier = Modifier.size(size),
-                contentScale = ContentScale.Crop
-            )
-        } else {
-            Text(
-                fallback.take(1),
-                style = MiuixTheme.textStyles.title4,
-                color = MiuixTheme.colorScheme.onBackground
-            )
-        }
-    }
-}
-
-/**
- * 底部操作条上的玻璃按钮。
- *
- * 采样 [backdrop]（KsuPage 录制的页面层）后再压一层主题色，所以看到的是
- * "模糊的页面内容 + 半透明蓝"，而不是一块实色块 —— 用户对"实色板"的定义是玻璃全无。
- */
-@Composable
-private fun GlassBarButton(
-    text: String,
-    onClick: () -> Unit,
-    backdrop: Backdrop,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(24.dp)
-    val container = MiuixTheme.colorScheme.primary
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(shape)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = { blur(22.dp.toPx(), 22.dp.toPx()) },
-                onDrawSurface = { drawRect(container.copy(alpha = 0.72f)) },
-            )
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            style = MiuixTheme.textStyles.body1,
-            color = MiuixTheme.colorScheme.onPrimary
-        )
-    }
+            .clip(CircleShape),
+        contentScale = ContentScale.Crop
+    )
 }
