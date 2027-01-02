@@ -297,8 +297,11 @@ object FanClaim {
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 25_000
+                // 网关（香港 caddy）到抓取节点走 Tailscale 直连，抖动时它自己最长要 12 秒
+                // 才判超时再回中继。客户端如果 10 秒就断，用户看到的是"核对服务不可用"，
+                // 其实服务下一秒就回来了。所以客户端要等得比网关久。
+                connectTimeout = 20_000
+                readTimeout = 30_000
                 requestMethod = if (body == null) "GET" else "POST"
                 setRequestProperty("User-Agent", "DemuLightAlbum-fanclaim")
                 setRequestProperty("x-gate-key", GATE_KEY)
@@ -308,11 +311,19 @@ object FanClaim {
                     outputStream.use { it.write(body.toByteArray()) }
                 }
             }
-            if (conn.responseCode == 200) {
+            val code = conn.responseCode
+            if (code == 200) {
                 return conn.inputStream.bufferedReader().use { it.readText() }
             }
             // 401/500 也把响应体交给上层判断，避免丢掉 status:unavailable 这类语义
-            return conn.errorStream?.bufferedReader()?.use { it.readText() }
+            val err = conn.errorStream?.bufferedReader()?.use { it.readText() }
+            // 网关 5xx 回来的是 HTML 或空响应（502 页面被拦、504 超时），上层按 JSON 解析会失败，
+            // 只能笼统说"服务返回异常"。这里补一条带状态码的说明，出问题一眼能看出是网关还是没网。
+            if (err.isNullOrBlank() || !err.trimStart().startsWith("{")) {
+                return "{\"ok\":false,\"status\":\"gateway\",\"message\":\"核对服务正忙（HTTP " + code +
+                    "），过一会儿再试\"}"
+            }
+            return err
         } catch (_: Throwable) {
             return null
         } finally {

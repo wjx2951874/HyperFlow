@@ -603,8 +603,10 @@ fun DemuActivationScreen(
     MiuixTheme(colors = if (dark) darkColorScheme() else lightColorScheme()) {
         val behavior = MiuixScrollBehavior()
         // 弹窗的玻璃要采样这一层页面内容：先把内容录一份 backdrop，
-        // 弹窗挂在录制层外面，采样时不会把自己也糊进去
-        val pageBackdrop = rememberLayerBackdrop()
+        // 弹窗挂在录制层外面，采样时不会把自己也糊进去。
+        // backgroundColor 必须给页面底色：不给的话录制层是透明，玻璃采样在透明处取到黑，
+        // 弹窗就变成一块蓝黑板子（用户截图里那块）。KsuPage 内部也是这么带的。
+        val pageBackdrop = rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
         // 账号页照 HyperFlow 的二级页（KsuPage）来：大标题在内容里跟着滚，
         // 顶栏只是一条玻璃带，紧凑标题随滚动渐显，返回键是圆形玻璃按钮。
         val accountList = rememberLazyListState()
@@ -622,7 +624,9 @@ fun DemuActivationScreen(
                 else (claimList.firstVisibleItemScrollOffset / 320f).coerceIn(0f, 1f)
             }
         }
-        Box(Modifier.fillMaxSize()) {
+        // 录制层放在整屏这一层：弹窗按屏幕坐标采样，录制层也必须是整屏，
+        // 否则原点差一个系统栏高度，弹窗上沿会糊出一条错位的横带
+        Box(Modifier.fillMaxSize().layerBackdrop(pageBackdrop)) {
             Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
@@ -709,7 +713,7 @@ fun DemuActivationScreen(
                 }
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding).layerBackdrop(pageBackdrop)) {
+            Box(Modifier.fillMaxSize().padding(padding)) {
                 when (step) {
                     Step.PLATFORM -> PlatformStep(
                         copy = copy,
