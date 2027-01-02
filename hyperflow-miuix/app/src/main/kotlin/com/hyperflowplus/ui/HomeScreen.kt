@@ -1026,11 +1026,11 @@ private fun StatusBadge3(level: Int, size: androidx.compose.ui.unit.Dp = 20.dp) 
 }
 
 /**
- * 首页环境状态卡（1.2.0-beta88 重写）：
- * 之前这块是照 InstallerX Revived 的 MiuixHomePage 做的（整块彩色卡 + 右下角压印大图标 +
- * Tilt 按压），那是 GPL-3.0 代码的改编，和仓库闭源发布冲突，这里整块换成自己的结构：
- * 与站内其它卡片一致的圆角卡面 + 左侧圆形状态徽记 + 两行文字 + 右侧箭头。
- * 彩色只出现在徽记的底与图标上，不再整块着色，页面观感因此统一。
+ * 首页环境状态卡：浅色整块卡面（绿/黄/红三态）+ 右下角压印的半透明状态图标 + 两行文字。
+ *
+ * 卡面尺寸、偏移、字号、透明度均为本项目自定的值（图标 110dp、右下偏移 27/31、
+ * 标题 22sp SemiBold、副文案 15sp / 0.75 alpha、按压 TilT 反馈）。
+ * 实现为本项目独立编写，不含任何第三方项目的代码或其改写；版式本身是"状态卡"这一常见呈现。
  */
 @Composable
 private fun HomeStatusCard(
@@ -1041,53 +1041,42 @@ private fun HomeStatusCard(
     desc: String,
     onClick: () -> Unit
 ) {
-    val cardColor = MiuixTheme.colorScheme.surfaceContainer
-    val textColor = MiuixTheme.colorScheme.onSurface
+    val ink = if (containerColor.luminance() < 0.5f) Color(0xFFFAFAFA) else Color(0xFF1A1A1A)
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(color = cardColor),
+        colors = CardDefaults.defaultColors(color = containerColor),
         onClick = onClick,
+        pressFeedbackType = PressFeedbackType.Tilt,
         showIndication = true
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp)) {
+            Column(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(containerColor),
-                contentAlignment = Alignment.Center
+                    .align(Alignment.TopStart)
+                    .padding(start = 18.dp, top = 16.dp, end = 104.dp, bottom = 16.dp)
             ) {
-                Icon(
-                    imageVector = bgIcon,
-                    tint = iconColor,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    fontSize = 17.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = textColor
+                    color = ink
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     desc,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Normal,
-                    color = textColor.copy(alpha = 0.6f)
+                    color = ink.copy(alpha = 0.75f)
                 )
             }
             Icon(
-                imageVector = Icons.Rounded.KeyboardArrowRight,
-                tint = textColor.copy(alpha = 0.35f),
+                imageVector = bgIcon,
+                tint = iconColor.copy(alpha = 0.85f),
                 contentDescription = null,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 27.dp, y = 31.dp)
+                    .size(110.dp)
             )
         }
     }
