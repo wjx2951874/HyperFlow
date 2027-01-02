@@ -774,7 +774,7 @@ fun ProposePage(onBack: () -> Unit) {
     /* 页内两态：填新的 / 看我提过的。
        不另开路由 —— 这条路只有这一个分叉，多一个 Route 要在三处文件登记，
        而"看完记录接着再提一条"本来就是在同一个页面里来回。 */
-    var view by remember { mutableStateOf(if (MainHolder.proposeStartMine) "mine" else "form") }
+    var view by remember { mutableStateOf("form") }
     var mine by remember { mutableStateOf<List<MyFeedback>>(emptyList()) }
     var mineLoading by remember { mutableStateOf(false) }
     var mineLoaded by remember { mutableStateOf(false) }
@@ -799,12 +799,6 @@ fun ProposePage(onBack: () -> Unit) {
             mineLoading = false
             mineLoaded = true
         }
-    }
-
-    // 从「我提过的」进来的，进页就把记录拉下来，同时把标记复位（别影响下次）
-    LaunchedEffect(Unit) {
-        MainHolder.proposeStartMine = false
-        if (view == "mine") loadMine()
     }
 
     fun submit() {
@@ -869,6 +863,11 @@ fun ProposePage(onBack: () -> Unit) {
         onDismiss = { sentOk = false }
     )
 
+    /* 玻璃菜单要有整页宿主：这个页是独立路由 entry，不在 MainActivity 那层 HfGlassMenuHost 里，
+       缺了它 GlassTransformPopup 就退化成按钮旁的局部 Box —— 面板只盖住左边、右边露着（beta130 用户指出）。
+       协议页、激活页同样这么包。 */
+    HfGlassMenuHost {
+    Box(Modifier.fillMaxSize()) {
     KsuPage(
         title = if (view == "mine") "我的反馈" else "提个建议",
         onBack = if (view == "mine") ({ view = "form" }) else onBack,
@@ -1139,6 +1138,8 @@ fun ProposePage(onBack: () -> Unit) {
             }
         }
     }
+    }
+    }
 }
 
 /** 一条我提过的反馈：状态、时间、正文、作者回复、附图数 */
@@ -1334,9 +1335,9 @@ fun ContactsScreen(onBack: () -> Unit, onOpenPropose: () -> Unit = {}) {
         )
     }
     KsuPage(
-        title = "联系作者与反馈",
+        title = "作者与反馈",
         onBack = onBack,
-        largeTitle = "联系作者与反馈",
+        largeTitle = "作者与反馈",
         subtitle = "想反馈就照着提，想找我挑一个渠道"
     ) {
         /* 作者卡：头像和昵称都放大（以前这里只剩一行灰字，
@@ -1370,7 +1371,8 @@ fun ContactsScreen(onBack: () -> Unit, onOpenPropose: () -> Unit = {}) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "sun2951874 · HyperFlow 作者",
+                            // 酷安账号 ID 是内部标识，给用户看只会像串乱码（beta130 用户明确要求去掉）
+                            "HyperFlow 作者",
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
@@ -1390,19 +1392,6 @@ fun ContactsScreen(onBack: () -> Unit, onOpenPropose: () -> Unit = {}) {
                     title = "提个建议",
                     summary = "功能想法、用着别扭的地方；采纳后会记进致谢名单",
                     onClick = onOpenPropose
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 16.dp),
-                    thickness = 0.5.dp,
-                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
-                )
-                ArrowPreference(
-                    title = "我提过的",
-                    summary = "看进度、看回复，也能再补一条",
-                    onClick = {
-                        MainHolder.proposeStartMine = true
-                        onOpenPropose()
-                    }
                 )
             }
         }
