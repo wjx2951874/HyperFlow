@@ -1678,7 +1678,12 @@ private fun ClaimStep(
                     HowToRow(
                         index = 1,
                         text = b.items.getOrNull(0) ?: run {
-                            "用下面这个账号打开${platform.name}，在作者任意一条${platform.talkAt}下随便说句话，或者直接私信作者。"
+                            // 私信只有抖音读得到，别的平台这么说等于让用户白发一场
+                            if (platform.canReadDm) {
+                                "用下面这个账号打开${platform.name}，在作者任意一条${platform.talkAt}下随便说句话，或者直接私信作者。"
+                            } else {
+                                "用下面这个账号打开${platform.name}，在作者任意一条${platform.talkAt}下随便说句话就行。"
+                            }
                         },
                         brand = platform.brand,
                     )

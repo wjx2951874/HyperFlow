@@ -43,6 +43,12 @@ data class PlatformSpec(
      * 读得到就写「定期核对粉丝状态」，读不到才退回到只按留言核对。
      */
     val fansCheckable: Boolean = false,
+    /**
+     * 私信通道能不能读得到。
+     * 抖音走的是自己手机上的通道，私信读得到；哔哩哔哩和酷安现在只能翻评论区，
+     * 私信发过来服务端根本看不见 —— 那就别在文案里让用户去私信，不然白发一场。
+     */
+    val canReadDm: Boolean = false,
 )
 
 object DemuPlatforms {
@@ -60,7 +66,7 @@ object DemuPlatforms {
         steps = listOf(
             "先关注作者：翰德姆（酷安 UID 4112338）",
             "填你的酷安账号点下一步，这里先核对关注状态",
-            "核对通过后去作者任意一条动态下随便说句话，或直接私信作者，10 分钟内回来点验证",
+            "核对通过后去作者任意一条动态下随便说句话，10 分钟内回来点验证",
         ),
         authorTag = "翰德姆 · 酷安 UID 4112338",
         appUri = "coolmarket://u/4112338",
@@ -81,7 +87,7 @@ object DemuPlatforms {
         steps = listOf(
             "先关注作者：翰德姆（哔哩哔哩 UID 3546562049345912）",
             "填你的哔哩哔哩账号点下一步，这里先核对关注状态",
-            "核对通过后去作者任意一条视频或动态下随便说句话，或直接私信作者，10 分钟内回来点验证",
+            "核对通过后去作者任意一条视频或动态下随便说句话，10 分钟内回来点验证",
         ),
         authorTag = "翰德姆 · 哔哩哔哩 UID 3546562049345912",
         appUri = "bilibili://space/3546562049345912",
@@ -108,6 +114,7 @@ object DemuPlatforms {
         ),
         authorTag = "翰德姆 · 抖音号 sport7374",
         fansCheckable = true,
+        canReadDm = true,
         appUri = "snssdk1128://user/profile/2876799871883224",
         webUri = "https://www.douyin.com/user/2876799871883224",
     )
