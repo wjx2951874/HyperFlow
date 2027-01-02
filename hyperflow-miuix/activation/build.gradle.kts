@@ -52,16 +52,3 @@ kotlin {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
     }
 }
-
-afterEvaluate {
-    publishing {
-        publications {
-            create<MavenPublication>("release") {
-                groupId = "com.handemu"
-                artifactId = "activation"
-                version = "1.0.0"
-                from(components["release"])
-            }
-        }
-    }
-}
