@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.hyperflowplus"
-    // 0.9.5-rc02 的 miuix 工件要求 compileSdk 37.2（AGP 9 minor API 语法），
+    // 0.9.5-rc08 的 miuix 工件要求 compileSdk 37.2（AGP 9 minor API 语法），
     // 停在 37.0 会直接卡在 checkReleaseAarMetadata。
     compileSdk {
         version = release(37) {
@@ -18,8 +18,8 @@ android {
         applicationId = "com.hyperflowplus"
         minSdk = 33          // miuix-blur 硬性要求（RuntimeShader）
         targetSdk = 35
-        versionCode = 348
-        versionName = "1.2.0-beta147"
+        versionCode = 349
+        versionName = "1.2.0-beta148"
         // beta53：开 R8 + keep 让 Xposed 入口进主 dex（beta52 的 multiDexKeepProguard 在
         // AGP9+minSdk33 下被 D8 独立模式忽略，dex 分配未变）。R8 模式下 keep 类强制进主 dex，
         // zygote 期 LSPosed 才能加载 XposedEntry → system_server 注入恢复（分身跳转/密码捕获）。
@@ -84,13 +84,14 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
 
     // Miuix（HyperOS 风格）核心 / 设置项 / 图标
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc02")
-    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.5-rc02")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.5-rc02")
+    implementation(project(":activation"))
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.5-rc08")
+    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.5-rc08")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:0.9.5-rc08")
 
     // 1.1.0：导航栈（NavDisplay 页面转场）+ 超椭圆圆角（squircle）—— miuix 0.9.4 专属模块
-    implementation("top.yukonga.miuix.kmp:miuix-nav-android:0.9.5-rc02")
-    implementation("top.yukonga.miuix.kmp:miuix-squircle-android:0.9.5-rc02")
+    implementation("top.yukonga.miuix.kmp:miuix-nav-android:0.9.5-rc08")
+    implementation("top.yukonga.miuix.kmp:miuix-squircle-android:0.9.5-rc08")
     // 弹窗兜底返回分发器：根 Scaffold 的 MiuixPopupHost 提升到 entry 外时提供 owner，消除
     // "No NavigationEventDispatcher was provided via LocalNavigationEventDispatcherOwner" 闪退
     implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
@@ -103,10 +104,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
 
     // Miuix 模糊（柔光玻璃，minSdk 33）
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc02")
-    // 1.2.0：官方玻璃导航栏（miuix-glass 0.9.5-rc02 起才有；0.9.4 无此工件）。
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.5-rc08")
+    // 1.2.0：官方玻璃导航栏（miuix-glass 0.9.5-rc08 起才有；0.9.4 无此工件）。
     // 自带传递依赖 miuix-material / miuix-blur / miuix-ui，无需重复声明。
-    implementation("top.yukonga.miuix.kmp:miuix-glass-android:0.9.5-rc02")
+    implementation("top.yukonga.miuix.kmp:miuix-glass-android:0.9.5-rc08")
 
     // 1.2.0-beta86：底栏玻璃回到 miuix 自身的 backdrop 链路。
     // 折射/提纯算法在 ui/liquid/（源自 Kyant0/AndroidLiquidGlass，Apache-2.0），
