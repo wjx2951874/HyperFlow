@@ -2,10 +2,13 @@ package com.hyperflowplus.ui
 
 // 底部导航栏 —— 1.2.1：四种形态全部落在 miuix 官方组件上，工程内不再含第三方移植代码。
 //   standard   默认：Miuix NavigationBar（贴底）
-//   floating   悬浮：官方 GlassNavigationBar，backdrop 传 null → 纯材质不折射
-//   miuixglass 柔光玻璃：官方 GlassNavigationBar + 真实 layerBackdrop 采样页面内容
-//   liquid     液态玻璃：同上，但把官方 GlassStyle 的折射率调强（GlassRefract.ior）——
-//              折射由 miuix 官方 shader 完成，边缘位移靠 ior 而非自制 AGSL
+//   floating   悬浮：GlassStyles.CommonMediumRegularHighLight（高光档）+ GlassShadows.High
+//              —— 采样 backdrop 做模糊、投影加厚，看得出"浮在页面上"
+//   miuixglass 柔光玻璃：官方默认低光档 + 几乎无投影，贴合的磨砂板
+//   liquid     液态玻璃：GlassStyles.BionicMediumNormal（ior 4.0、饱和 2.6、边宽 60）
+//              再提到 ior 4.6 —— 边缘透镜位移和色散都靠官方 shader，液态感来自高折射+高饱和
+//   （1.2.0-beta78 之前三档都退化成柔光：liquid 把 ior 降到 1.8、floating 不采样 backdrop，
+//     视觉上全是同一块柔光板）
 //
 // 说明：liquid 这一态此前移植自第三方实现，其许可证与本项目的闭源发布不兼容，
 // 已整体移除（连同随附的手势/动画类与自制折射 shader）。现在这一态的拖拽、指示器、
@@ -34,7 +37,10 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassRefract
+import top.yukonga.miuix.kmp.material.GlassShadow
+import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassStyle
+import top.yukonga.miuix.kmp.material.GlassStyles
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ===== 普通模式：Miuix NavigationBar =====
@@ -69,6 +75,7 @@ private fun GlassBar(
     badgeIndex: Int?,
     navBottom: Dp,
     style: GlassStyle?,
+    shadow: GlassShadow?,
 ) {
     // 角标：官方 GlassNavigationItem 自带 badge 槽（内部 BadgedBox），
     // lambda 显式标 @Composable 函数类型，否则非 Composable 上下文推断不出来。
@@ -105,6 +112,7 @@ private fun GlassBar(
                 .widthIn(max = 400.dp),
             defaultWindowInsetsPadding = false,
             style = effectiveStyle,
+            shadow = shadow ?: GlassShadows.Float,
         )
     }
 }
@@ -128,32 +136,37 @@ fun LiquidNavBar(
 
     when {
         !floatEnabled -> PlainBar(selectedTabIndex, onTabSelected, items)
-        // 柔光玻璃：官方 GlassNavigationBar + 官方模糊材质 + 真实 backdrop
+        // 柔光玻璃：官方默认低光档 + 极轻投影 —— 贴合的磨砂板，几乎看不出边
         miuixGlass -> GlassBar(
             selectedTabIndex, onTabSelected, items,
             backdrop = if (glassEnabled) backdrop else null,
             badgeIndex = badgeIndex,
             navBottom = navBottom,
             style = null,
+            shadow = GlassShadows.Float,
         )
-        // 液态玻璃：官方组件 + 强折射样式（ior 拉高 → 边缘透镜位移明显，色散由官方 shader 自带）
+        // 液态玻璃：Bionic 高折射档（ior 4.0 → 4.6，饱和 2.6，边宽 60）
+        // 边缘会有明显透镜位移与色散，中间保持通透 —— 这才是"液滴"的观感
         iosLiquid -> {
             val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+            val base = if (dark) GlassStyles.BionicMediumSemiboldMotion else GlassStyles.BionicMediumNormal
             GlassBar(
                 selectedTabIndex, onTabSelected, items,
                 backdrop = if (glassEnabled) backdrop else null,
                 badgeIndex = badgeIndex,
                 navBottom = navBottom,
-                style = GlassDefaults.style(dark).copy(refract = GlassRefract(1.8f)),
+                style = base.copy(refract = GlassRefract(4.6f)),
+                shadow = GlassShadows.Regular,
             )
         }
-        // 悬浮：官方组件，不传 backdrop → 只有材质模糊，不采样页面（不会出现折射错位）
+        // 悬浮：高光档 + 加厚投影，采样 backdrop 做真模糊 —— 看得出整条胶囊浮在页面上
         else -> GlassBar(
             selectedTabIndex, onTabSelected, items,
-            backdrop = null,
+            backdrop = if (glassEnabled) backdrop else null,
             badgeIndex = badgeIndex,
             navBottom = navBottom,
-            style = null,
+            style = GlassStyles.CommonMediumRegularHighLight,
+            shadow = GlassShadows.High,
         )
     }
 }
