@@ -1867,7 +1867,7 @@ private fun AlreadyActivatedPage() {
                 )
                 if (uid != null) {
                     Text(
-                        text = "酷安 UID $uid",
+                        text = "账号 UID $uid",
                         fontSize = 12.5.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(top = 3.dp),

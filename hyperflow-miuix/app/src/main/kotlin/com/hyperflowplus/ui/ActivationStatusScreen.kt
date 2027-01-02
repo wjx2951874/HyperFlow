@@ -178,7 +178,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                             Spacer(Modifier.height(6.dp))
                             Pill(
                                 text = when {
-                                    activated -> "通过酷安激活"
+                                    activated -> "已激活"
                                     mustRedo -> "待重新激活"
                                     everActivated -> "已取消激活"
                                     else -> "未激活"
@@ -189,17 +189,17 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(16.dp))
                     if (activated) {
-                        InfoLine("激活方式", "酷安 · 关注作者后校验通过")
-                        InfoLine("酷安账号", name?.let { "@$it" } ?: "未记录")
-                        InfoLine("酷安 UID", uid ?: "未记录")
+                        InfoLine("激活方式", "平台验证 · 关注作者后校验通过")
+                        InfoLine("绑定账号", name?.let { "@$it" } ?: "未记录")
+                        InfoLine("账号 UID", uid ?: "未记录")
                         InfoLine("激活时间", fmtTime(at))
                         if (stats.firstAt != null && stats.firstAt != at) {
                             InfoLine("本机首次激活", fmtTime(stats.firstAt))
                         }
                         if (uid.isNullOrBlank()) {
                             Text(
-                                text = "这条记录是当初只填昵称留下的，没有 UID 就拼不出酷安头像；" +
-                                        "下次自动校验拿到 UID 会自己补上，届时头像也会跟着出来。",
+                                text = "这一步是按主页链接或昵称验证的，没拿到数字 UID；" +
+                                        "服务端下次复核如果给了 UID 会自己补上，头像也跟着出来。",
                                 style = MiuixTheme.textStyles.footnote1,
                                 lineHeight = 18.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -207,7 +207,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                             )
                         } else {
                             Text(
-                                text = "打开酷安主页",
+                                text = "打开作者主页",
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.primary,
                                 modifier = Modifier

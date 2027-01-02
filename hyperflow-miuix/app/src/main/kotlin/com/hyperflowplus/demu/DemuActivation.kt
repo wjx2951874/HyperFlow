@@ -2,6 +2,7 @@ package com.hyperflowplus.demu
 
 import android.content.Context
 import android.os.Build
+import com.demu.activation.DemuLicense
 import com.hyperflowplus.BuildConfig
 import org.json.JSONArray
 import org.json.JSONObject
@@ -96,8 +97,66 @@ object DemuActivation {
     fun activatedAt(context: Context): String? =
         prefs(context).getString(KEY_AT, null)
 
-    /** 酷安昵称唯一，因此昵称即激活身份。 */
-    fun isActivated(context: Context): Boolean = !coolapkName(context).isNullOrBlank()
+    /**
+     * 是否已激活：只看服务端签发的那张凭证在不在。
+     *
+     * 旧的判断是"本地存了昵称就算激活"，改包的人把判断删掉就进来了；
+     * 现在本地昵称只是服务端告诉我们的展示缓存，不能当准入依据。
+     */
+    fun isActivated(context: Context): Boolean = DemuLicense.token(context) != null
+
+    // ------------------------------------------------------------ 凭证复核
+
+    /** 启动/进页面时复核凭证的三种结论 */
+    sealed class LicenseCheck {
+        data class Ok(val nickname: String?, val fan: Boolean?) : LicenseCheck()
+        /** 连不上核对服务，但凭证还在离线宽限期内 */
+        object Offline : LicenseCheck()
+        /** 服务端明确说这张凭证不能用了：到期、换机、取关、签名不对 */
+        data class Invalid(val status: String, val message: String) : LicenseCheck()
+    }
+
+    /**
+     * 拿凭证去服务端核一次。
+     *
+     * 通过 → 把服务端给的昵称写进本地缓存（状态页/设置页读的就是这份缓存）；
+     * 连不上 → 只要还在宽限期就照旧放行，不能因为没信号把人挡在门外；
+     * 明确失效 → 当场清凭证和昵称，调用方据此把用户打回激活页。
+     */
+    suspend fun refreshLicense(context: Context): LicenseCheck =
+        when (val r = DemuLicense.verify(context)) {
+            is DemuLicense.Result.Ok -> {
+                r.nickname?.takeIf { it.isNotBlank() }?.let { cacheLicenseName(context, it) }
+                LicenseCheck.Ok(r.nickname, r.fan)
+            }
+            DemuLicense.Result.Offline -> LicenseCheck.Offline
+            is DemuLicense.Result.Invalid -> {
+                DemuLicense.clear(context)
+                clearActivationFields(context)
+                logEvent(
+                    context, "license_invalid", "凭证复核未通过", r.message,
+                    extra = linkedMapOf("status" to r.status),
+                )
+                LicenseCheck.Invalid(r.status, r.message)
+            }
+        }
+
+    /** 服务端复核通过时记下它给的昵称，作为展示缓存（激活时间只在第一次写） */
+    private fun cacheLicenseName(context: Context, name: String) {
+        val e = prefs(context).edit().putString(KEY_NAME, name)
+        if (activatedAt(context) == null) e.putString(KEY_AT, now())
+        e.apply()
+    }
+
+    /** 清掉本地的账号缓存（凭证另外由 DemuLicense 管） */
+    private fun clearActivationFields(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_NAME)
+            .remove(KEY_UID)
+            .remove(KEY_AT)
+            .remove(KEY_PENDING)
+            .apply()
+    }
 
     fun activate(context: Context, name: String, uid: String? = null) {
         val nickname = name.trim()
@@ -150,6 +209,7 @@ object DemuActivation {
                 "at" to (activatedAt(context) ?: ""),
             )
         )
+        DemuLicense.clear(context)
         prefs(context).edit()
             .remove(KEY_NAME)
             .remove(KEY_UID)
@@ -188,6 +248,7 @@ object DemuActivation {
                 "hadActivatedAt" to if (activated != null) "1" else "0",
             )
         )
+        DemuLicense.clear(context)
         prefs(context).edit()
             .remove(KEY_AGREED)
             .remove(KEY_AGREED_AT)
@@ -207,8 +268,7 @@ object DemuActivation {
      * 引导页能不能跳过激活步：曾经激活过、且没被"取消激活/撤回"打回。
      * 老用户重装仍可跳过；主动退出的必须重来。
      */
-    fun canSkipActivation(context: Context): Boolean =
-        everActivated(context) && !mustReactivate(context)
+    fun canSkipActivation(context: Context): Boolean = false
 
     // ---------------------------------------------------------------- 本机激活记录
 
@@ -359,6 +419,7 @@ object DemuActivation {
      * 功能开关、主题这些偏好不在这里（那是"设置"，不是"引导数据"），由调用方决定要不要清。
      */
     fun wipe(context: Context) {
+        DemuLicense.clear(context)
         prefs(context).edit().clear().apply()
         // 清完补一条，说明"这一天的数据是被重新引导清掉的"，免得记录凭空断掉
         logEvent(context, "wipe", "重新引导：本机激活与协议记录已清空")

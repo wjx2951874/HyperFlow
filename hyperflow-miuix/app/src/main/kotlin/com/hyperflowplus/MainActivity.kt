@@ -238,35 +238,29 @@ fun HyperFlowApp() {
         // 引导判断：首次（App 私有标记，root 无关）显示引导页；连点"关于-HyperFlow"3 次可重开。
         // 1.2.0：未激活同样强制进引导页 —— 激活是使用门槛，不是可选建议。
         // 已激活且首次标记已写，才直接进主界面。
+        /* 启动先拿凭证去服务端核一次，再决定进不进引导。
+           顺序不能倒：先判断再复核的话，凭证已被服务端作废的人会先闪一下主界面再被弹回去。
+           复核结果：
+           - 通过 → 顺手把服务端给的昵称更新成本地缓存，并做每日心跳上报；
+           - 连不上但还在宽限期 → 照旧放行，不能因为没信号把人挡在外面；
+           - 明确失效 → refreshLicense 已经清掉凭证，这里按未激活处理并告诉他为什么。 */
         LaunchedEffect(Unit) {
             val ctx = state.ctx
-            // beta58：设置里打开「启动时显示引导」后，每次冷启动都先过一遍引导（数据不动）
-            /* beta61 口径：
-             * - 本机从来没有激活记录 → 一律进引导，激活是硬门槛，没有跳过口；
-             * - 曾经激活过（现在失效/已取消）→ 允许放行，不拿它反复拦人；
-             * - 没同意过协议 / 手动开了常驻引导 → 照旧进引导。 */
+            /* val 而不是 var：后面要按非空智能转换去用，var 被 lambda 捕获后就转不动了 */
+            val why: String? = if (ctx != null && com.hyperflowplus.demu.DemuActivation.isActivated(ctx)) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.hyperflowplus.demu.DemuActivation.reportDaily(ctx)
+                    (com.hyperflowplus.demu.DemuActivation.refreshLicense(ctx)
+                            as? com.hyperflowplus.demu.DemuActivation.LicenseCheck.Invalid)?.message
+                }
+            } else null
+            /* 口径：没有有效凭证一律进引导 —— 激活是硬门槛，不再有"曾经激活过就跳过"这条路。
+               协议没同意过、或设置里开了常驻引导，也照旧进。 */
             state.showOnboarding = state.onboardingAlways || !state.firstRunDone ||
                     (ctx != null && (!com.hyperflowplus.demu.DemuActivation.hasAgreed(ctx) ||
-                            (!com.hyperflowplus.demu.DemuActivation.isActivated(ctx) &&
-                                    !com.hyperflowplus.demu.DemuActivation.canSkipActivation(ctx))))
-        }
-
-        // 1.2.0：启动时静默复核激活状态 + 每日一次心跳上报
-        // 复核只读快照，只有快照明确显示"已取关"才强制抓一次，避免把旧快照当取关、也避免每次启动都抓粉丝列表。
-        LaunchedEffect(Unit) {
-            val ctx = state.ctx ?: return@LaunchedEffect
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                if (com.hyperflowplus.demu.DemuActivation.isActivated(ctx)) {
-                    com.hyperflowplus.demu.DemuActivation.reportDaily(ctx)
-                    val r = com.hyperflowplus.demu.DemuActivation.recheck(ctx)
-                    if (r.state == com.hyperflowplus.demu.DemuActivation.FollowState.NOT_FOLLOWING) {
-                        // 不再关注作者：标记待确认，界面提示但仍允许使用（避免误伤离线/缓存场景）
-                        com.hyperflowplus.demu.DemuActivation.markPending(
-                            ctx,
-                            com.hyperflowplus.demu.DemuActivation.coolapkName(ctx) ?: "",
-                        )
-                    }
-                }
+                            !com.hyperflowplus.demu.DemuActivation.isActivated(ctx)))
+            if (why != null && ctx != null) {
+                Toast.makeText(ctx, why, Toast.LENGTH_LONG).show()
             }
         }
 
