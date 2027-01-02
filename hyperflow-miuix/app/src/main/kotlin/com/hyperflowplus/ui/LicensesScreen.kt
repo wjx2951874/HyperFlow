@@ -758,10 +758,10 @@ private fun AppIcon(pkg: String?, size: Dp) {
     Image(
         bitmap = b.asImageBitmap(),
         contentDescription = null,
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(9.dp)),
-        contentScale = ContentScale.Crop
+        // 不再裁圆角：平台图标本来就带自己的形状（方的圆的各有各的），
+        // 再套一层圆角反而看着像我们自己画的小圆片。
+        modifier = Modifier.size(size),
+        contentScale = ContentScale.Fit
     )
 }
 
@@ -954,46 +954,9 @@ private fun ProposePage(onBack: () -> Unit) {
                                         color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
                                     )
                                 }
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable(enabled = ch.url.isNotBlank()) {
-                                            runCatching {
-                                                ctx.startActivity(
-                                                    Intent(Intent.ACTION_VIEW, Uri.parse(ch.url))
-                                                )
-                                            }
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    AppIcon(pkg = ch.pkg, size = 24.dp)
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            ch.label,
-                                            style = MiuixTheme.textStyles.body1,
-                                            color = MiuixTheme.colorScheme.onBackground,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (ch.hint.isNotBlank()) {
-                                            Text(
-                                                ch.hint,
-                                                style = MiuixTheme.textStyles.footnote1,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    if (ch.url.isNotBlank()) {
-                                        Icon(
-                                            imageVector = Icons.Filled.KeyboardArrowRight,
-                                            contentDescription = null,
-                                            tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f),
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                ChannelRow(ch) {
+                                    runCatching {
+                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ch.url)))
                                     }
                                 }
                             }
@@ -1021,7 +984,7 @@ private fun ProposePage(onBack: () -> Unit) {
                                 "· 设备型号、澎湃 OS 版本、模块版本\n" +
                                 "· 一段运行状态（已运行多久、激活时间）\n\n" +
                                 "只带这些，方便直接定位问题，不收集其它内容。\n" +
-                                "不想在这儿写，也可以从下面的渠道直接找我。",
+                                "不想在这儿写，也可以从上面的渠道直接找我。",
                             style = MiuixTheme.textStyles.footnote1,
                             lineHeight = 18.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -1029,6 +992,100 @@ private fun ProposePage(onBack: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** 一条渠道：平台图标 + 平台名 + 一句怎么找我，整行可点 */
+@Composable
+private fun ChannelRow(ch: FeedbackChannel, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = ch.url.isNotBlank(), onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        AppIcon(pkg = ch.pkg, size = 24.dp)
+        Column(Modifier.weight(1f)) {
+            Text(
+                ch.label,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (ch.hint.isNotBlank()) {
+                Text(
+                    ch.hint,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (ch.url.isNotBlank()) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+/**
+ * 联系作者：后台配了哪些平台就列哪些（现在只有酷安）。
+ *
+ * 原来「关于」里那行一点就直飞酷安，开了第二个平台之后这行就会变成
+ * "到底该点哪个"的偏心入口；这里统一成一个列表，加平台只改后台。
+ */
+@Composable
+fun ContactsScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val channels = remember { ContributorsApi.channels(ctx) }
+    KsuPage(
+        title = "联系作者",
+        onBack = onBack,
+        largeTitle = "联系作者",
+        subtitle = "问题、想法、要删数据，都从这儿找我"
+    ) {
+        item(key = "list") {
+            Card(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+            ) {
+                Column {
+                    channels.forEachIndexed { i, ch ->
+                        if (i > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 52.dp),
+                                thickness = 0.5.dp,
+                                color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
+                            )
+                        }
+                        ChannelRow(ch) {
+                            runCatching {
+                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ch.url)))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "tip") {
+            Text(
+                "列表会跟着开的新平台变，这里看到的永远是最新的。\n" +
+                    "反馈被采纳并做进版本后，会把你的名字记进「致谢与许可」。",
+                style = MiuixTheme.textStyles.footnote1,
+                lineHeight = 17.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
+            )
         }
     }
 }

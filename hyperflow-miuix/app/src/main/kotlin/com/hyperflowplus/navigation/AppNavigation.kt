@@ -117,6 +117,9 @@ fun AppNavigation() {
                 entry<Route.Licenses>(swipeDismiss = swipeBackDirection) {
                     LicensesScreen(onBack = { navigator.pop() })
                 }
+                entry<Route.Contacts>(swipeDismiss = swipeBackDirection) {
+                    ContactsScreen(onBack = { navigator.pop() })
+                }
                 entry<Route.Agreement>(swipeDismiss = swipeBackDirection) {
                     AgreementScreen(onBack = { navigator.pop() })
                 }

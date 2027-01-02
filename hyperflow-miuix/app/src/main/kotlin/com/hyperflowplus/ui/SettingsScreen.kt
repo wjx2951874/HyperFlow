@@ -271,10 +271,12 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                         tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.45f)
                     )
                 }
+                /* 不再一点直飞酷安：改成统一入口，进去按平台列（后台配哪个就显示哪个），
+                 * 以后开 B 站、抖音不用重发版，入口名字也不用改。 */
                 ArrowPreference(
-                    title = "作者",
-                    summary = "酷安 @翰德姆",
-                    onClick = { browse("https://www.coolapk.com/u/4112338") }
+                    title = "联系作者",
+                    summary = "酷安 @翰德姆 · 各平台都能找到我",
+                    onClick = { MainHolder.onOpenContacts() }
                 )
                 /* beta35：上一轮我把"开源仓"理解成这一页，把许可声明删了 —— 删错了。
                  * 用户要删的是"查看源代码"（准备闭源，不再给源码入口）。
@@ -325,6 +327,7 @@ object MainHolder {
     var onOpenUpdater: () -> Unit = {}
     var onOpenLicenses: () -> Unit = {}
     var onOpenAgreement: () -> Unit = {}
+    var onOpenContacts: () -> Unit = {}
     var onOpenLogs: () -> Unit = {}
     var onOpenTheme: () -> Unit = {}
     var onReopenOnboarding: () -> Unit = {}

@@ -22,6 +22,10 @@ sealed interface Route : NavKey {
     @Serializable
     data object Licenses : Route
 
+    /** 联系作者：酷安 / 哔哩哔哩 / 抖音 这些平台各怎么找我（关于页入口） */
+    @Serializable
+    data object Contacts : Route
+
     /** 用户协议与隐私政策（关于页入口，1.2.0 起独立成页） */
     @Serializable
     data object Agreement : Route
