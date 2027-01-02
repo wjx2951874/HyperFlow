@@ -282,6 +282,28 @@ fun DemuActivationScreen(
 
     LaunchedEffect(Unit) { report("activation_open", emptyMap()) }
 
+    /*
+     * 状态快照：只要人在校验流程里，每变一步就把整份上下文铺进上报器，
+     * 之后每一条事件都自动带着它（平台、账号、码、第几步、倒计时、是否核过粉丝……）。
+     * 这样服务端拿到的不是零散字段，而是「这一步当时页面长什么样」。
+     */
+    LaunchedEffect(step, platform.id, pending?.code, checking, busy, fanChecked, account) {
+        DemuTelemetry.state(
+            mapOf(
+                "step" to step.name.lowercase(),
+                "platform" to platform.id,
+                "account" to account.take(60),
+                "code" to (pending?.code ?: ""),
+                "checking" to if (checking) "1" else "0",
+                "busy" to if (busy) "1" else "0",
+                "fanChecked" to if (fanChecked) "1" else "0",
+                "os" to android,
+                "root" to if (rootReady) "1" else "0",
+                "gallery" to galleryVersion,
+            ),
+        )
+    }
+
     /* 全局兜底：UI 线程上没被接住的异常会直接把进程带走，
      * Compose 合成期抛的错连 LaunchedEffect 都轮不到执行，事件表只能看到「走到哪一步」。
      * 这里装一个 uncaught 钩子，先把堆栈同步发上去，再交回原来的处理器让它照常崩。 */
@@ -387,6 +409,7 @@ fun DemuActivationScreen(
         }
 
         scope.launch(crashHandler) {
+            val t0 = System.currentTimeMillis()
             val result = FanClaim.check(
                 code = p.code,
                 device = DemuLicense.deviceId(context),
@@ -395,6 +418,20 @@ fun DemuActivationScreen(
                 path = endpoints.check,
             )
             checking = false
+            // 每核一次都留痕：结果状态、扫到多少条、花了多久、服务端给的说明。
+            // 「明明发了却说没收到」就是靠这几个字段才能一眼定位。
+            report(
+                "claim_result",
+                mapOf(
+                    "status" to (result.status ?: ""),
+                    "verified" to if (result.verified) "1" else "0",
+                    "scanned" to (result.scanned?.toString() ?: ""),
+                    "ms" to (System.currentTimeMillis() - t0).toString(),
+                    "atDeadline" to if (atDeadline) "1" else "0",
+                    "msg" to (result.message ?: "").take(120),
+                    "license" to if (result.license.isNullOrBlank()) "0" else "1",
+                ),
+            )
             val license = result.license
             if (result.verified && !license.isNullOrBlank()) {
                 DemuLicense.store(context, license)

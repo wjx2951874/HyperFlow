@@ -68,6 +68,8 @@ object FanClaim {
         val message: String? = null,
         /** 通过时服务端同时签发的设备凭证，存下来下次启动用它证明身份 */
         val license: String? = null,
+        /** 这一轮在评论区一共扫了多少条，只在没命中时给，用来区分"没扫到"和"扫了但不是你" */
+        val scanned: Int? = null,
     )
 
     /**
@@ -264,7 +266,7 @@ object FanClaim {
             "rate_limited" -> json.optString("message").ifBlank { "点太多次了，等几分钟再试。" }
             else -> json.optString("message").ifBlank { "暂时核对不了，稍后再试。" }
         }
-        CheckResult(false, status, message = msg)
+        CheckResult(false, status, message = msg, scanned = json.optInt("scanned", -1).takeIf { it >= 0 })
     }
 
     data class Profile(val nickname: String?, val avatar: String?)
