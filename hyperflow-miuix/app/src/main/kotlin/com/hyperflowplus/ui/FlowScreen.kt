@@ -149,16 +149,17 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
                         else pendingToggle = "archive_off"   // 关闭时选择是否保留本地记录
                     }
                 )
-                // 微信 / QQ 的通知不走短信 flow provider，要靠通知使用权单独接一条通道
+                // 微信 / QQ 的通知不走短信 flow provider，要靠通知使用权单独接一条通道。
+                // 权限与「收哪些应用」分两层：先要权限，再按应用各自勾选。
                 if (state.archiveApp) {
                     val ctx = LocalContext.current
-                    val granted = remember { isNotifAccessGranted(ctx) }
+                    val granted = isNotifAccessGranted(ctx)
                     ArrowPreference(
-                        title = if (granted) "微信 / QQ 通知已接入" else "接入微信 / QQ 通知",
+                        title = if (granted) "通知使用权已开启" else "开启通知使用权",
                         summary = if (granted) {
-                            "已授通知使用权，这两个应用的通知会一起收进消息页"
+                            "下面勾选的应用，其通知会收进消息页并可在本地留存"
                         } else {
-                            "需要开「通知使用权」；开启后微信、QQ 的通知也会收进消息页并可在本地留存"
+                            "微信、QQ 的通知不走短信通道，授了这项权限才收得到"
                         },
                         onClick = {
                             runCatching {
@@ -169,6 +170,20 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
                             }
                         }
                     )
+                    if (granted) {
+                        SwitchPreference(
+                            title = "接入微信通知",
+                            summary = "关掉后微信的通知不再收进消息页（别人只想收 QQ 时用）",
+                            checked = state.cfg.optBoolean(Config.KEY_NOTIF_WECHAT, true),
+                            onCheckedChange = { state.set(Config.KEY_NOTIF_WECHAT, it) }
+                        )
+                        SwitchPreference(
+                            title = "接入 QQ 通知",
+                            summary = "关掉后 QQ 的通知不再收进消息页",
+                            checked = state.cfg.optBoolean(Config.KEY_NOTIF_QQ, true),
+                            onCheckedChange = { state.set(Config.KEY_NOTIF_QQ, it) }
+                        )
+                    }
                 }
                 SwitchPreference(
                     title = "写入系统短信",

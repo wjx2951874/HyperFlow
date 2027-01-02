@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.io.File
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -38,7 +39,7 @@ class HFNotifListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val s = sbn ?: return
-        val app = ALLOWED[s.packageName] ?: return
+        val spec = ALLOWED[s.packageName] ?: return
 
         // 常驻 / 分组摘要 / 无文本的通知不当作一条消息
         if (s.isOngoing) return
@@ -54,9 +55,11 @@ class HFNotifListener : NotificationListenerService() {
             )?.toString()?.trim().orEmpty()
         if (body.isEmpty()) return
 
-        // 与「App 内消息」开关保持一致：关着就整条链路都不收，不开出第二个开关
-        val prefs = getSharedPreferences("hf_prefs", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("archive_app", false)) return
+        // 两道开关：①「App 内消息」总开关关着就整条链路都不收；
+        // ②每个应用各自的开关，只想收 QQ 的人可以把微信单独关掉。
+        val cfg = readCfg()
+        if (!cfg.optBoolean("archive_app", false)) return
+        if (!cfg.optBoolean(spec.switch, true)) return
 
         val stamp = SimpleDateFormat("yyyyMMdd'T'HHmmss", Locale.US).format(Date(s.postTime))
         val cleanBody = body.replace(Regex("[\\r\\n]+"), " ").replace(",", "，")
@@ -65,12 +68,21 @@ class HFNotifListener : NotificationListenerService() {
             append("content_title=【").append(app).append("】").append(cleanTitle)
             append(", content_description=").append(cleanBody)
             append(", content_time=").append(stamp)
-            append(", content_device_name=").append(app)
+            append(", content_device_name=").append(spec.label)
             append(", hf_source=local")
             append(", notification_ref=").append(s.key)
         }
         write(s.key, line)
     }
+
+    /** 读全局配置缓存（saveCfgLater 会把 cfg 同步写进 hf_cache.txt 的 @@CFG 段，无需 root）。 */
+    private fun readCfg(): JSONObject = runCatching {
+        val f = File(filesDir, CACHE_NAME)
+        if (!f.exists()) return@runCatching JSONObject()
+        val text = f.readText()
+        if (!text.contains("@@CFG")) return@runCatching JSONObject()
+        JSONObject(text.substringAfter("@@CFG").substringBefore("@@FLOW").trim())
+    }.getOrDefault(JSONObject())
 
     /** 同一条通知被更新（新消息进来、进度变化）时用新行替换旧行，避免一条会话刷出一堆重复条目。 */
     private fun write(ref: String, line: String) {
@@ -86,13 +98,16 @@ class HFNotifListener : NotificationListenerService() {
         }
     }
 
+    private data class AppSpec(val label: String, val switch: String)
+
     companion object {
-        /** 只收这两个应用：流的量最大，也是用户实际要跨设备看的东西。 */
+        /** 支持接入的两个应用；开关各自的 key 见 Config.KEY_NOTIF_* */
         private val ALLOWED = mapOf(
-            "com.tencent.mm" to "微信",
-            "com.tencent.mobileqq" to "QQ",
+            "com.tencent.mm" to AppSpec("微信", "notif_wechat"),
+            "com.tencent.mobileqq" to AppSpec("QQ", "notif_qq"),
         )
         private const val HISTORY_NAME = "hf_flow_history.txt"
+        private const val CACHE_NAME = "hf_cache.txt"
         private val FILE_LOCK = Any()
     }
 }

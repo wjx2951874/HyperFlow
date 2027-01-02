@@ -68,6 +68,11 @@ public final class Config {
     public static final String KEY_SMS_PERSIST = "sms_persist";             // 功能③ 短信持久化
     public static final String KEY_ARCHIVE_APP = "archive_app";                // ③ App 内消息归档开关（关=消息页不显示）
     public static final String KEY_SMS_NUMERIC_ONLY = "sms_numeric_only";   // ③ 仅纯数字号码写入收件箱
+    // ③ 微信 / QQ 通知接入消息页（走通知使用权，与短信 provider 是两条独立通道）
+    //    分开控制：有人只想收 QQ、不想收微信，得能单独关
+    public static final String KEY_NOTIF_WECHAT = "notif_wechat";           // 微信（默认开）
+    public static final String KEY_NOTIF_QQ = "notif_qq";                   // QQ（默认开）
+
     public static final String KEY_AUTO_UNLOCK = "auto_unlock";             // 功能⑤ 妙享直通：远控授权自动跳过（旧开关，兼容）
     public static final String KEY_AUTO_UNLOCK_PASSWORD = "auto_unlock_pwd"; // 功能⑤ 旧版明文密码（已被 KEY_AUTH_* AES 加密凭证取代，仅兼容读取）
     public static final String KEY_SILENT_AUTH = "silent_auth";              // 妙享直通：远控连接自动跳过密码验证（HookAutoUnlock.unlockSwitch 直过）
