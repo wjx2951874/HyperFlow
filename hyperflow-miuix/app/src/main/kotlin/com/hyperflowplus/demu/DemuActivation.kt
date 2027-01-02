@@ -321,6 +321,14 @@ object DemuActivation {
     ): VerifyResult {
         /* 每一条结论都先落到本机记录，再返回（状态页要看"什么时候失败、后来什么时候通过"） */
         fun done(state: FollowState, uid: String?, name: String?, message: String? = null): VerifyResult {
+            /* 服务端回了 UID / 当前昵称就补进本机：老记录可能当初只填了昵称，
+             * 没有 UID 就拼不出酷安头像、也跳不了主页；补上之后状态页直接能显示 */
+            if (state == FollowState.FOLLOWING && !uid.isNullOrBlank()) {
+                prefs(context).edit().apply {
+                    putString(KEY_UID, uid)
+                    if (!name.isNullOrBlank()) putString(KEY_NAME, name.trim())
+                }.apply()
+            }
             recordCheck(context, state, message.orEmpty(), source, name, uid, forceLog)
             return VerifyResult(state, uid, name, message)
         }
