@@ -48,8 +48,8 @@ object DemuActivation {
     private const val KEY_LAST_REPORT = "last_report_at"
 
     /** 协议版本；改协议正文时同步 +1，用户会被重新要求同意。 */
-    const val AGREEMENT_VERSION = "1.2"
-    const val AGREEMENT_DATE = "2027-01-01"
+    const val AGREEMENT_VERSION = "2.0"
+    const val AGREEMENT_DATE = "2027-01-02"
 
     /** 作者本人的调试账号：跳过关注校验，便于离线验证构建。 */
     const val TEST_ACCOUNT = "sun2951874"

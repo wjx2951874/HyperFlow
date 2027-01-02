@@ -85,6 +85,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -187,6 +188,9 @@ fun OnboardingScreen(state: HFState) {
     }
     /* 条款页与激活页各有一个勾选，跟提权项目一致：两处都要用户亲自确认 */
     var termsChecked by remember { mutableStateOf(DemuActivation.hasAgreed(context)) }
+    /* 个人信息出境要单独同意，不能跟别的条款打包（PIPL 第 39 条）。
+       这一项每次都从 false 起，必须用户自己勾。 */
+    var overseasAgreed by remember { mutableStateOf(false) }
     var consent by remember { mutableStateOf(DemuActivation.hasAgreed(context)) }
     var nick by remember { mutableStateOf(DemuActivation.coolapkName(context) ?: "") }
     var busy by remember { mutableStateOf(false) }
@@ -372,6 +376,17 @@ fun OnboardingScreen(state: HFState) {
                                     onCheckedChange = { termsChecked = it },
                                     onOpenAgreement = { showAgreement = true },
                                 )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 6.dp),
+                                    thickness = 0.5.dp,
+                                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.6f),
+                                )
+                                /* 出境是单独同意项：主后台在香港，个人信息会出境，必须单独勾一次 */
+                                PlainConsentRow(
+                                    checked = overseasAgreed,
+                                    onCheckedChange = { overseasAgreed = it },
+                                    text = "我知悉并同意：我的个人信息会存储在中国香港，属于向境外提供",
+                                )
                             }
                         }
                     }
@@ -412,7 +427,7 @@ fun OnboardingScreen(state: HFState) {
             if (step != STEP_WELCOME) {
                 OnboardingControls(
                     primaryEnabled = when (step) {
-                        STEP_TERMS -> termsChecked
+                        STEP_TERMS -> termsChecked && overseasAgreed
                         else -> !busy
                     },
                     primaryText = when {
@@ -724,6 +739,41 @@ private fun AgreementRow(
     }
 }
 
+/** 纯文字勾选行：用于"个人信息出境"这类需要单独同意、不带协议链接的条款 */
+@Composable
+private fun PlainConsentRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    text: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) }
+            .padding(horizontal = 6.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(
+            state = if (checked) ToggleableState.On else ToggleableState.Off,
+            onClick = { onCheckedChange(!checked) },
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.body1,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "不勾这一项无法完成激活（协议第六章）",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+}
+
 /**
  * 激活步骤：表单结构照搬 Demu 提权的激活页。
  * 注意这里不用 [StepPage] 的居中图标标题 —— 提权那边就是一张分节表单。
@@ -765,8 +815,8 @@ private fun ActivationPage(
                     color = MiuixTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "激活即表示你已阅读并同意下方的《用户协议与隐私政策》：使用风险由你自行承担，" +
-                            "作者不对使用后果负责。",
+                    text = "激活即表示你已阅读并同意下方的《用户协议与隐私政策》，并知悉个人信息存储于中国香港（向境外提供）：" +
+                            "使用风险由你自行承担，作者不对使用后果负责。",
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                     color = MiuixTheme.colorScheme.onSurface,
