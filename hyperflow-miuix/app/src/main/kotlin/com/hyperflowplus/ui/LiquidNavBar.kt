@@ -15,6 +15,8 @@ package com.hyperflowplus.ui
 // 惯性、选中态全部由官方 GlassNavigationBar 负责，本项目只提供样式参数。
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
@@ -41,6 +44,9 @@ import top.yukonga.miuix.kmp.material.GlassShadow
 import top.yukonga.miuix.kmp.material.GlassShadows
 import top.yukonga.miuix.kmp.material.GlassStyle
 import top.yukonga.miuix.kmp.material.GlassStyles
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ===== 普通模式：Miuix NavigationBar =====
@@ -117,6 +123,51 @@ private fun GlassBar(
     }
 }
 
+// ===== iOS 液态玻璃 / 悬浮：FloatingBottomBar（三相结构）=====
+// 外壳（胶囊折射）+ 透明捕获层（把选中态图标录进 tabsBackdrop）+ 指示器（combined backdrop
+// 合成的玻璃滴）—— 这是删除前那版真正在使用、且已经适配 miuix 0.9.5-rc02 的实现。
+
+@Composable
+private fun IosLiquidBar(
+    selectedTabIndex: Int,
+    onTabSelected: (Int) -> Unit,
+    items: List<Pair<ImageVector, String>>,
+    backdrop: LayerBackdrop?,
+    navBottom: Dp,
+    mode: FloatingBottomBarMode = FloatingBottomBarMode.LiquidGlass,
+) {
+    val bd = backdrop ?: rememberLayerBackdrop()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = if (navBottom != 0.dp) 8.dp + navBottom else 28.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        FloatingBottomBar(
+            items = items,
+            selectedIndex = { selectedTabIndex },
+            onSelected = onTabSelected,
+            backdrop = bd,
+            mode = mode,
+            iconContent = { item, _ ->
+                Icon(
+                    imageVector = item.first,
+                    contentDescription = null,
+                    tint = LocalFloatingBottomBarContentColor.current,
+                    modifier = Modifier.size(24.dp)
+                )
+            },
+            labelContent = { item, _ ->
+                Text(
+                    item.second,
+                    fontSize = 11.sp,
+                    color = LocalFloatingBottomBarContentColor.current
+                )
+            },
+        )
+    }
+}
+
 // ===== 主入口 =====
 
 @Composable
@@ -147,25 +198,23 @@ fun LiquidNavBar(
         )
         // 液态玻璃：Bionic 高折射档（ior 4.0 → 4.6，饱和 2.6，边宽 60）
         // 边缘会有明显透镜位移与色散，中间保持通透 —— 这才是"液滴"的观感
-        // 液态玻璃：走 miuix backdrop + 项目内 liquid/ 的 lens/vibrancy（Apache-2.0），
-        // 和历史那版能出效果的是同一条链路，不依赖已删除的旧高光 API。
-        iosLiquid -> LiquidBottomBar(
+        // 液态玻璃（iOS）：FloatingBottomBar 的 LiquidGlass 档，折射+色散全开
+        iosLiquid -> IosLiquidBar(
             selectedTabIndex = selectedTabIndex,
             onTabSelected = onTabSelected,
             items = items,
             backdrop = if (glassEnabled) backdrop else null,
             navBottom = navBottom,
-            badgeIndex = badgeIndex,
+            mode = FloatingBottomBarMode.LiquidGlass,
         )
-        // 悬浮：同一条链路，以模糊为主、透镜轻微，不加色散
-        else -> LiquidBottomBar(
+        // 悬浮：同一条 FloatingBottomBar，只上模糊材质不做折射
+        else -> IosLiquidBar(
             selectedTabIndex = selectedTabIndex,
             onTabSelected = onTabSelected,
             items = items,
             backdrop = if (glassEnabled) backdrop else null,
             navBottom = navBottom,
-            badgeIndex = badgeIndex,
-            liquid = false,
+            mode = FloatingBottomBarMode.Blur,
         )
     }
 }
