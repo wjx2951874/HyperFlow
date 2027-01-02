@@ -84,16 +84,17 @@ fun LiquidBottomBar(
     val capsule = RoundedCornerShape(percent = 50)
     val density = LocalDensity.current
 
-    // 历史那套的数值：blur 4dp、折射 24/24、容器色直接垫底（不是白 tint）
-    // 白底界面上玻璃只能靠"边缘"显形：折射要够深、色散要够明显、容器色必须薄。
-    // 之前 24/24 + 0.62 容器色的组合在白底上等于一块白板。
-    val blurPx = with(density) { (if (liquid) 10.dp else 18.dp).toPx() }
-    val lensHeight = with(density) { (if (liquid) 34.dp else 12.dp).toPx() }
-    val lensAmount = with(density) { (if (liquid) 34.dp else 10.dp).toPx() }
+    // 严格取历史那版（c5846c5 之前）的数值：
+    // 液态 = vibrancy + blur 4dp + lens 24/24（无色散）+ 容器色 0.40 + 高光 0.75 + 投影 10dp
+    // 悬浮 = 只做 blur 25dp（不加透镜）+ 容器色 0.65
+    val blurPx = with(density) { (if (liquid) 4.dp else 25.dp).toPx() }
+    val lensHeight = with(density) { (if (liquid) 24.dp else 0.dp).toPx() }
+    val lensAmount = with(density) { (if (liquid) 24.dp else 0.dp).toPx() }
+    val surfaceAlpha = if (liquid) 0.40f else 0.65f
     val dotLensHeight = with(density) { 10.dp.toPx() }
     val dotLensAmount = with(density) { 14.dp.toPx() }
     val containerColor = MiuixTheme.colorScheme.surfaceContainer
-    val dotSurface = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
+    val dotSurface = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f)
 
     Box(
         modifier = Modifier
@@ -116,16 +117,15 @@ fun LiquidBottomBar(
                     effects = {
                         vibrancy()
                         blur(blurPx, blurPx)
-                        lens(
-                            refractionHeight = lensHeight,
-                            refractionAmount = lensAmount,
-                            depthEffect = liquid,
-                            chromaticAberration = if (liquid) 0.45f else 0f,
-                        )
+                        if (liquid) {
+                            lens(
+                                refractionHeight = lensHeight,
+                                refractionAmount = lensAmount,
+                            )
+                        }
                     },
                     onDrawSurface = {
-                        // 薄垫底：让底下内容透上来，玻璃才有"透"的感觉
-                        drawRect(containerColor.copy(alpha = if (dark) 0.22f else 0.16f))
+                        drawRect(containerColor.copy(alpha = surfaceAlpha))
                     },
                     // 自己画边缘高光：上新下暗各一道，白底上就靠它把玻璃的边勾出来
                     onDrawFront = {
@@ -133,9 +133,9 @@ fun LiquidBottomBar(
                         val r = size.height / 2f
                         drawRoundRect(
                             brush = Brush.verticalGradient(
-                                0f to Color.White.copy(alpha = if (dark) 0.45f else 1f),
-                                0.35f to Color.White.copy(alpha = 0.28f),
-                                1f to Color.Black.copy(alpha = if (dark) 0.35f else 0.16f),
+                                0f to Color.White.copy(alpha = 0.75f),
+                                0.5f to Color.White.copy(alpha = 0.12f),
+                                1f to Color.Black.copy(alpha = if (dark) 0.30f else 0.12f),
                             ),
                             cornerRadius = CornerRadius(r, r),
                             style = Stroke(width = 1.5.dp.toPx()),
@@ -155,9 +155,9 @@ fun LiquidBottomBar(
                     .dropShadow(
                         shape = capsule,
                         shadow = Shadow(
-                            radius = 14.dp,
+                            radius = 10.dp,
                             color = Color.Black,
-                            alpha = if (dark) 0.42f else 0.20f,
+                            alpha = if (dark) 0.40f else 0.20f,
                         ),
                     )
                     .then(shellModifier)
