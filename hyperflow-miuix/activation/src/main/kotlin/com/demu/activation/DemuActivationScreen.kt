@@ -1,7 +1,5 @@
 package com.demu.activation
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
@@ -1677,17 +1675,12 @@ private fun ClaimStep(
                     lineHeight = 40.sp,
                 )
 
-                "code" -> if (pending.code.isNotBlank()) {
-                    ClaimCodeCard(platform = platform, code = pending.code)
-                    Spacer(Modifier.height(18.dp))
-                }
-
                 "claimSteps" -> Column(Modifier.padding(top = 12.dp, bottom = 14.dp)) {
                     // 第 1 步的措辞后台能改；没配就用平台自己的说法
                     HowToRow(
                         index = 1,
                         text = b.items.getOrNull(0) ?: run {
-                            "用下面这个账号打开${platform.name}，把上面那串验证码发到作者任意一条${platform.talkAt}下，或者直接私信作者。"
+                            "用下面这个账号打开${platform.name}，在作者任意一条${platform.talkAt}下随便说句话，或者直接私信作者。"
                         },
                         brand = platform.brand,
                     )
@@ -1695,7 +1688,7 @@ private fun ClaimStep(
                     Spacer(Modifier.height(10.dp))
                     HowToRow(
                         index = 2,
-                        text = b.items.getOrNull(1) ?: "那句话里必须带上这串验证码，前后多加几个字没关系，验证码本身别改字母。",
+                        text = b.items.getOrNull(1) ?: "写什么都行，不用抄任何东西 —— 只要是在点「下一步」之后发的，这边就认。",
                         brand = platform.brand,
                     )
                     HowToRow(
@@ -1854,55 +1847,6 @@ private fun ClaimAccountCard(
 }
 
 /** 倒计时卡：这一页最要紧的东西，数字做大、条跟着平滑走。 */
-/**
- * 验证码卡：第三页最要紧的信息。
- *
- * 服务端发券时带一串 code，用户发出去的内容里必须含这串码，核对时按它匹配。
- * 之前这页压根没把 code 画出来（只有倒计时和"去留言"），用户根本不知道要发什么，
- * 文案却在说"带验证码去发"，等于空讲。
- */
-@Composable
-private fun ClaimCodeCard(platform: PlatformSpec, code: String) {
-    val ctx = LocalContext.current
-    GlassCard(cornerRadius = 24.dp) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = "把这串发给作者，核对时按它认人",
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-                color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.8f),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = code,
-                fontSize = 32.sp,
-                lineHeight = 40.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 3.sp,
-                color = platform.brand,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(14.dp))
-            Button(
-                onClick = {
-                    runCatching {
-                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("demu_code", code))
-                    }
-                },
-                colors = ButtonDefaults.buttonColorsPrimary(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(text = "复制验证码", fontSize = 15.sp)
-            }
-        }
-    }
-}
-
 @Composable
 private fun ClaimCountdownCard(
     platform: PlatformSpec,

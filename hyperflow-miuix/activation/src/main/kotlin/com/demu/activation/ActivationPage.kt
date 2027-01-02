@@ -56,8 +56,6 @@ object ActivationPage {
     val DEFAULT_CLAIM: List<Block> = listOf(
         Block("status"),
         Block("claimTitle"),
-        // 验证码卡：服务端发的那串码必须让用户看见，不然"带验证码发出去"无从谈起
-        Block("code"),
         Block("claimSteps"),
         Block("countdown"),
         Block("button", action = "check"),
