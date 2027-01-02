@@ -14,10 +14,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hyperflowplus.Config
 import com.hyperflowplus.HFState
+import com.hyperflowplus.isNotifAccessGranted
 import com.hyperflowplus.navigation.LocalNavigator
 import com.hyperflowplus.navigation.Route
 import top.yukonga.miuix.kmp.basic.Card
@@ -145,6 +149,27 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
                         else pendingToggle = "archive_off"   // 关闭时选择是否保留本地记录
                     }
                 )
+                // 微信 / QQ 的通知不走短信 flow provider，要靠通知使用权单独接一条通道
+                if (state.archiveApp) {
+                    val ctx = LocalContext.current
+                    val granted = remember { isNotifAccessGranted(ctx) }
+                    ArrowPreference(
+                        title = if (granted) "微信 / QQ 通知已接入" else "接入微信 / QQ 通知",
+                        summary = if (granted) {
+                            "已授通知使用权，这两个应用的通知会一起收进消息页"
+                        } else {
+                            "需要开「通知使用权」；开启后微信、QQ 的通知也会收进消息页并可在本地留存"
+                        },
+                        onClick = {
+                            runCatching {
+                                ctx.startActivity(
+                                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    )
+                }
                 SwitchPreference(
                     title = "写入系统短信",
                     summary = "流转短信写入系统收件箱（若另一台设备未安装本模块会导致部分短信写入后不显示），推荐使用App内消息",
