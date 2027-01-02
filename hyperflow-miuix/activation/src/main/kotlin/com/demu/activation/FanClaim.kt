@@ -164,7 +164,7 @@ object FanClaim {
         val url = baseUrl.trimEnd('/') + path + "?platform=" + URLEncoder.encode(platform, "UTF-8") +
             "&uid=" + URLEncoder.encode(id, "UTF-8")
         val body = runCatching { get(url) }.getOrElse {
-            return@withContext VerifyResult(State.UNKNOWN, message = "连不上核对服务，检查网络后重试")
+            return@withContext VerifyResult(State.UNKNOWN, message = "连不上核对服务" + GateEndpoints.errorLine()?.let { "（$it）" }.orEmpty() + "，检查网络后重试")
         }
         if (body == null) return@withContext VerifyResult(State.UNKNOWN, message = "核对服务暂时不可用，稍后再试")
 
@@ -243,7 +243,11 @@ object FanClaim {
         // 带上设备指纹，服务端会把凭证锁死在这台机器上
         if (device.isNotBlank()) payload.put("device", device)
         val body = runCatching { post(baseUrl.trimEnd('/') + path, payload.toString()) }.getOrNull()
-            ?: return@withContext CheckResult(false, "unavailable", message = "连不上核对服务，稍后再试")
+            ?: return@withContext CheckResult(
+                false, "unavailable",
+                // 把最后一个入口的底层原因带上：超时、DNS、证书不对，一眼分得清
+                message = "连不上核对服务" + GateEndpoints.errorLine()?.let { "（$it）" }.orEmpty() + "，稍后再试",
+            )
         val json = runCatching { JSONObject(body) }.getOrNull()
             ?: return@withContext CheckResult(false, "unavailable", message = "服务返回异常，稍后再试")
 
@@ -299,16 +303,35 @@ object FanClaim {
 
     private fun post(url: String, body: String): String? = request(url, body)
 
+    /**
+     * 换入口重试：同一个 path，先走记住的那个，再挨个试候选。
+     * 只有"连接都没建起来"才算这条入口不行；能拿到响应（哪怕是 4xx）就算它通，记住它。
+     */
     private fun request(url: String, body: String?): String? {
+        val path = GateEndpoints.pathOf(url)
+        for (base in GateEndpoints.order()) {
+            val full = base.trimEnd('/') + path
+            val got = attempt(full, body)
+            if (got != null) {
+                GateEndpoints.remember(base)
+                return got
+            }
+        }
+        return null
+    }
+
+    /** 打一个具体地址；连接层面失败返回 null，并把原因留下来 */
+    private fun attempt(url: String, body: String?): String? {
         var conn: HttpURLConnection? = null
         try {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 // 网关（香港 caddy）到抓取节点走 Tailscale 直连，抖动时它自己最长要 12 秒
                 // 才判超时再回中继。客户端如果 10 秒就断，用户看到的是"核对服务不可用"，
                 // 其实服务下一秒就回来了。所以客户端要等得比网关久。
-                // 连上香港 caddy 通常 200ms 内，8 秒建不起连接就是真断了，别让用户干等 20 秒。
+                // 连上香港 caddy 通常 200ms 内，6 秒建不起来就是真断了；候选入口最多试三条，
+                // 单条都等 20 秒的话三条加起来就半分钟，用户看到的就是"没反应"。
                 // 读超时留 22 秒：闸门自己在算最多 5 秒，加上香港—上海那一跳，22 秒够用且不至于卡死。
-                connectTimeout = 8_000
+                connectTimeout = 6_000
                 readTimeout = 22_000
                 requestMethod = if (body == null) "GET" else "POST"
                 setRequestProperty("User-Agent", "DemuLightAlbum-fanclaim")
@@ -332,7 +355,8 @@ object FanClaim {
                     "），过一会儿再试\"}"
             }
             return err
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            GateEndpoints.noteError(t.javaClass.simpleName + ": " + (t.message ?: "连接失败"))
             return null
         } finally {
             runCatching { conn?.disconnect() }

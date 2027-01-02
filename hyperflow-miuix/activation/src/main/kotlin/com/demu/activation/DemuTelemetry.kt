@@ -133,38 +133,35 @@ object DemuTelemetry {
         if (!ok) enqueue(context, body)
     }
 
-    /** 审计通道：成功返回 true */
-    private fun postTrace(body: String, timeoutMs: Int): Boolean = runCatching {
-        val conn = URL(TRACE_ENDPOINT).openConnection() as HttpURLConnection
-        try {
-            conn.requestMethod = "POST"
-            conn.connectTimeout = timeoutMs
-            conn.readTimeout = timeoutMs
-            conn.doOutput = true
-            conn.setRequestProperty("content-type", "application/json; charset=utf-8")
-            conn.setRequestProperty("x-gate-key", GATE_KEY)
-            conn.outputStream.use { out -> out.write(body.toByteArray(Charsets.UTF_8)) }
-            conn.responseCode in 200..299
-        } finally {
-            runCatching { conn.disconnect() }
+    /** 审计通道：按入口候选顺序试，前两个够了——上报不该为了一个入口卡太久 */
+    private fun postTrace(body: String, timeoutMs: Int): Boolean {
+        for (base in GateEndpoints.order().take(2)) {
+            val url = base.trimEnd('/') + "/api/claim/trace"
+            if (postJson(url, body, mapOf("x-gate-key" to GATE_KEY), timeoutMs)) return true
         }
-    }.getOrDefault(false)
+        return false
+    }
 
-    /** 老通道：成功返回 true */
-    private fun postCollect(body: String, timeoutMs: Int): Boolean = runCatching {
-        val conn = URL(ENDPOINT).openConnection() as HttpURLConnection
-        try {
-            conn.requestMethod = "POST"
-            conn.connectTimeout = timeoutMs
-            conn.readTimeout = timeoutMs
-            conn.doOutput = true
-            conn.setRequestProperty("content-type", "application/json; charset=utf-8")
-            conn.outputStream.use { out -> out.write(body.toByteArray(Charsets.UTF_8)) }
-            conn.responseCode in 200..299
-        } finally {
-            runCatching { conn.disconnect() }
-        }
-    }.getOrDefault(false)
+    /** 老通道：失败就失败，不重试，它只做统计 */
+    private fun postCollect(body: String, timeoutMs: Int): Boolean =
+        postJson(ENDPOINT, body, emptyMap(), timeoutMs)
+
+    private fun postJson(url: String, body: String, headers: Map<String, String>, timeoutMs: Int): Boolean =
+        runCatching {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = minOf(timeoutMs, 4000)
+                conn.readTimeout = timeoutMs
+                conn.doOutput = true
+                conn.setRequestProperty("content-type", "application/json; charset=utf-8")
+                headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+                conn.outputStream.use { out -> out.write(body.toByteArray(Charsets.UTF_8)) }
+                conn.responseCode in 200..299
+            } finally {
+                runCatching { conn.disconnect() }
+            }
+        }.getOrDefault(false)
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("demu_telemetry", Context.MODE_PRIVATE)
@@ -235,6 +232,7 @@ object DemuTelemetry {
         json.put("android", Build.VERSION.RELEASE.orEmpty())
         json.put("system", "Android ${Build.VERSION.RELEASE.orEmpty()}")
         json.put("pkg", pkg)
+        json.put("gate", GateEndpoints.current())
         claimId?.let { json.put("claim", it) }
         // 整份状态快照先铺一遍，本条 extra 再覆盖：单条事件永远带着当前全部上下文
         synchronized(snapshot) { snapshot.forEach { (k, v) -> json.put(k.take(20), v.take(300)) } }

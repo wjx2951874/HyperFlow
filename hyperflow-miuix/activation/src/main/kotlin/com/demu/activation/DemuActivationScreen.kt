@@ -280,7 +280,11 @@ fun DemuActivationScreen(
         if (!appOk) runCatching { uriHandler.openUri(spec.webUri) }
     }
 
-    LaunchedEffect(Unit) { report("activation_open", emptyMap()) }
+    LaunchedEffect(Unit) {
+        // 先把 context 交给入口选择器，后面每一次请求它才能记住"哪个地址在你这台机器上是通的"
+        GateEndpoints.attach(context)
+        report("activation_open", mapOf("gate" to GateEndpoints.current()))
+    }
 
     /*
      * 状态快照：只要人在校验流程里，每变一步就把整份上下文铺进上报器，
