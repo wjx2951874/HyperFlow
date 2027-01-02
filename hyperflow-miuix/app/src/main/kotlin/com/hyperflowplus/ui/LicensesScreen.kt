@@ -1,6 +1,9 @@
 package com.hyperflowplus.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -57,6 +60,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.rememberCoroutineScope
@@ -777,12 +781,26 @@ private fun ProposePage(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var kind by remember { mutableStateOf("新功能") }
+    /* 日志档位：0 不带 / 1 简要 / 2 详细。默认简要 —— 定位问题够用，
+       又不至于把一堆操作记录无脑传上去。 */
+    var logLevel by remember { mutableStateOf(1) }
     var text by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf(listOf<Uri>()) }
     // 渠道在进页时读一次缓存（和名单同一次请求写入），不再单独打网络
     val channels = remember { ContributorsApi.channels(ctx) }
+
+    // 系统相册选择器：不用申请存储权限（minSdk 33 走 PhotoPicker 本身就不要权限）
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(4)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            picked = (picked + uris).distinct().take(4)
+            err = ""
+        }
+    }
 
     fun submit() {
         if (sending) return
@@ -797,14 +815,19 @@ private fun ProposePage(onBack: () -> Unit) {
         val ver = runCatching {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
         }.getOrNull().orEmpty()
-        val log = runCatching {
-            org.json.JSONObject()
-                .put("os", com.hyperflowplus.demu.HfSystemInfo.osVersion(ctx).orEmpty())
-                .put("uptimeMin", android.os.SystemClock.elapsedRealtime() / 60000)
-                .put("activatedAt", act.activatedAt(ctx).orEmpty())
-        }.getOrDefault(org.json.JSONObject())
+        val log = buildSubmitLog(ctx, logLevel)
+        val shots = picked.toList()
         scope.launch {
             val e = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                // 图先单张传（拿 id），再和正文一起提交：一张几 MB 塞进同一个请求容易超时
+                val ids = ArrayList<String>()
+                for (u in shots) {
+                    val bytes = compressForUpload(ctx, u)
+                        ?: return@withContext "有一张图读不出来，换一张试试"
+                    val id = ContributorsApi.uploadImage(bytes)
+                        ?: return@withContext "图片没传上去，网络再试试"
+                    ids.add(id)
+                }
                 ContributorsApi.submit(
                     org.json.JSONObject()
                         .put("kind", kind)
@@ -815,6 +838,7 @@ private fun ProposePage(onBack: () -> Unit) {
                         .put("version", ver)
                         .put("device", act.deviceLabel())
                         .put("log", log)
+                        .put("images", org.json.JSONArray(ids))
                 )
             }
             sending = false
@@ -860,41 +884,39 @@ private fun ProposePage(onBack: () -> Unit) {
                 }
             }
         } else {
+            // 类型 + 日志档位：照设置页「界面外观」那种设置行 + 玻璃下拉。
+            // 原来那两颗自画胶囊只在两个选项时勉强好看，日志再加一档就排不下了。
             item(key = "kind") {
                 Card(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                 ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            "想说的是哪一类",
-                            style = MiuixTheme.textStyles.title4,
-                            color = MiuixTheme.colorScheme.onBackground
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf("新功能", "问题反馈").forEach { k ->
-                                val on = kind == k
-                                Text(
-                                    k,
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = if (on) MiuixTheme.colorScheme.primary
-                                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(
-                                            if (on) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                            else MiuixTheme.colorScheme.onBackground.copy(alpha = 0.05f)
-                                        )
-                                        .clickable { kind = k; err = "" }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
+                    Column {
+                        GlassDropdownPreference(
+                            title = "类型",
+                            summary = if (kind == "新功能") "想要个什么功能，说说怎么用更顺"
+                            else "在哪儿出的问题，点了什么、看到什么",
+                            items = listOf("新功能", "问题反馈"),
+                            selectedIndex = if (kind == "新功能") 0 else 1,
+                            backdrop = LocalPageBackdrop.current,
+                            onSelectedIndexChange = { i ->
+                                kind = if (i == 0) "新功能" else "问题反馈"
+                                err = ""
                             }
-                        }
+                        )
+                        GlassDropdownPreference(
+                            title = "附带日志",
+                            summary = when (logLevel) {
+                                0 -> "只发上面写的内容，不带任何运行信息"
+                                1 -> "再带上系统版本、运行时长、激活时间"
+                                else -> "简要之外再加最近 20 条操作记录（激活、校验、取消等）"
+                            },
+                            items = listOf("不带", "简要", "详细"),
+                            selectedIndex = logLevel,
+                            backdrop = LocalPageBackdrop.current,
+                            onSelectedIndexChange = { i -> logLevel = i; err = "" }
+                        )
                     }
                 }
             }
@@ -929,6 +951,66 @@ private fun ProposePage(onBack: () -> Unit) {
                     }
                 }
             }
+            // 附图：截图贴不过来的时候，能拍一张比手打一段更省事
+            item(key = "images") {
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "附图（最多 4 张，可不加）",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onBackground
+                        )
+                        if (picked.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                picked.forEach { u ->
+                                    Box {
+                                        Thumb(u, 64.dp)
+                                        // 点缩略图 = 删掉这张（不多挂一个删除键，小图上塞不下）
+                                        Box(
+                                            Modifier
+                                                .matchParentSize()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { picked = picked - u }
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "点图片就能删掉",
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = {
+                                if (picked.size >= 4) {
+                                    err = "最多 4 张，先点掉一张再加"
+                                } else {
+                                    runCatching {
+                                        picker.launch(
+                                            PickVisualMediaRequest(
+                                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                                            )
+                                        )
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (picked.isEmpty()) "添加图片" else "再加一张（${picked.size}/4）")
+                        }
+                    }
+                }
+            }
+
             // 渠道是后台配的：加平台不用改这一页，旧版本也能看到新渠道
             if (channels.isNotEmpty()) {
                 item(key = "chTitle") {
@@ -982,7 +1064,9 @@ private fun ProposePage(onBack: () -> Unit) {
                         Text(
                             "· 你的酷安账号（就是激活时那个，不用再填）\n" +
                                 "· 设备型号、澎湃 OS 版本、模块版本\n" +
-                                "· 一段运行状态（已运行多久、激活时间）\n\n" +
+                                "· 日志按上面选的档位：不带 / 简要（运行多久、激活时间）/ " +
+                                "详细（再加最近 20 条操作记录）\n" +
+                                "· 你自己挑的那几张图\n\n" +
                                 "只带这些，方便直接定位问题，不收集其它内容。\n" +
                                 "不想在这儿写，也可以从上面的渠道直接找我。",
                             style = MiuixTheme.textStyles.footnote1,
@@ -1088,4 +1172,107 @@ fun ContactsScreen(onBack: () -> Unit) {
             )
         }
     }
+}
+
+/** 附图缩略图：解一张小图铺在卡片里，点一下就知道删哪张 */
+@Composable
+private fun Thumb(uri: Uri, size: Dp) {
+    val ctx = LocalContext.current
+    var bmp by remember(uri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(uri) {
+        bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                ctx.contentResolver.openInputStream(uri)?.use {
+                    android.graphics.BitmapFactory.decodeStream(it)
+                }
+            }.getOrNull()
+        }
+    }
+    val b = bmp
+    if (b != null) {
+        Image(
+            bitmap = b.asImageBitmap(),
+            contentDescription = null,
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(10.dp)),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Box(
+            Modifier
+                .size(size)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MiuixTheme.colorScheme.onBackground.copy(alpha = 0.06f))
+        )
+    }
+}
+
+/**
+ * 提交前把图压一下：长边 1440、JPEG 70。
+ *
+ * 相册里的原图动辄几 MB，base64 再涨三成，几个 MB 的请求在弱网下基本必超时；
+ * 反馈附图只要能看清界面就够，不需要原图。
+ */
+private fun compressForUpload(ctx: Context, uri: Uri): ByteArray? = runCatching {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    ctx.contentResolver.openInputStream(uri)?.use {
+        android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+    }
+    var sample = 1
+    while (bounds.outWidth / sample > 2880 || bounds.outHeight / sample > 2880) sample *= 2
+    val src = ctx.contentResolver.openInputStream(uri)?.use {
+        android.graphics.BitmapFactory.decodeStream(
+            it, null,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        )
+    } ?: return@runCatching null
+    val scale = minOf(1f, 1440f / maxOf(src.width, src.height))
+    val dst = if (scale < 1f) {
+        android.graphics.Bitmap.createScaledBitmap(
+            src,
+            (src.width * scale).toInt().coerceAtLeast(1),
+            (src.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
+    } else src
+    val out = java.io.ByteArrayOutputStream()
+    dst.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
+    if (dst !== src) dst.recycle()
+    src.recycle()
+    out.toByteArray()
+}.getOrNull()
+
+/**
+ * 按用户选的档位拼日志。
+ * 0 = 空；1 = 设备与运行状态；2 = 再加最近 20 条操作记录（激活、校验、取消、撤回等）。
+ */
+private fun buildSubmitLog(ctx: Context, level: Int): org.json.JSONObject {
+    val o = org.json.JSONObject()
+    if (level <= 0) return o
+    val act = com.hyperflowplus.demu.DemuActivation
+    runCatching {
+        o.put("os", com.hyperflowplus.demu.HfSystemInfo.osVersion(ctx).orEmpty())
+        o.put("uptimeMin", android.os.SystemClock.elapsedRealtime() / 60000)
+        o.put("activatedAt", act.activatedAt(ctx).orEmpty())
+        o.put("androidIdTail", act.androidId(ctx).takeLast(6))
+    }
+    if (level >= 2) {
+        runCatching {
+            val ev = act.events(ctx)
+            val arr = org.json.JSONArray()
+            ev.takeLast(20).forEach { e ->
+                arr.put(
+                    org.json.JSONObject()
+                        .put("at", e.at)
+                        .put("kind", e.kind)
+                        .put("title", e.title)
+                        .put("note", e.note)
+                )
+            }
+            o.put("eventCount", ev.size)
+            o.put("events", arr)
+        }
+    }
+    return o
 }

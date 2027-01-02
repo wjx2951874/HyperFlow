@@ -216,6 +216,44 @@ object ContributorsApi {
     }
 
     /**
+     * 反馈附图：单张上传，成功返回后台的图片 id（提交时只带 id 列表）。
+     * 失败返回 null —— 调用方据此提示"图片没传上去"，而不是静默丢掉。
+     * 图片落在后台的 SQLite 里，备份 hub.db 就一起带走了。
+     */
+    fun uploadImage(bytes: ByteArray, mime: String = "image/jpeg"): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val payload = JSONObject()
+                .put("mime", mime)
+                .put(
+                    "data",
+                    android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                )
+            val http = (URL(ENDPOINT + "/upload").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 20000
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn = http
+            http.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = http.responseCode
+            val raw = (if (code in 200..299) http.inputStream else http.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val o = runCatching { JSONObject(raw) }.getOrNull()
+            if (code in 200..299 && o != null && o.optBoolean("ok")) {
+                o.optString("id").ifBlank { null }
+            } else null
+        } catch (e: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
      * 反馈渠道。远端给了就用远端的；一次都没拉到时退回一条酷安，
      * 页面不至于连"还能去哪找我"都空着。
      */
