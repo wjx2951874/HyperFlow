@@ -216,9 +216,9 @@ fun OnboardingScreen(state: HFState) {
     }
 
     if (showAgreement) {
-        // 引导流程里看协议只为同意：不给"撤回同意"（那时候还没有可撤的东西）
-        // plain = 引导流程里不套玻璃顶栏：顶栏玻璃首帧无内容可采，会像"从右上角冒出来"
-        AgreementScreen(onBack = { showAgreement = false }, allowWithdraw = false, plain = true)
+        // 引导流程里看协议只为同意：不给"撤回同意"（那时候还没有可撤的东西）。
+        // 顶栏跟别处一样走 KsuPage 标准二级页，不再另搞一套朴素版
+        AgreementScreen(onBack = { showAgreement = false }, allowWithdraw = false)
         return
     }
 

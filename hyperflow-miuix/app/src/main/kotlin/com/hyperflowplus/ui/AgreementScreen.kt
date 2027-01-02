@@ -74,11 +74,6 @@ fun AgreementScreen(
     docOverride: AgreementDoc? = null,
     /** 能不能撤回同意。引导页里看协议只是为了同意，还没同意就不该有"撤回"这个动作 */
     allowWithdraw: Boolean = true,
-    /**
-     * 朴素模式：不套玻璃顶栏。引导流程里打开它时用 ——
-     * 玻璃顶栏靠采样页面内容成形，首帧没内容可采，看起来就是从右上角冒出一块再铺开。
-     */
-    plain: Boolean = false,
 ) {
     BackHandler { onBack() }
 
@@ -101,61 +96,14 @@ fun AgreementScreen(
        （beta128 用户实测截图指出）。危险动作用 confirmDanger 的红，倒计时交给 countdownSec。 */
     var asking by remember { mutableStateOf(false) }
 
-    if (plain) {
-        /* 引导流程里的协议页：不套玻璃顶栏、不挂菜单层。
-           顶栏那一层玻璃在首帧没有内容可采样，表现为"从右上角冒出一块再铺开"，
-           引导流程里不需要这个效果，改成干净的返回条 + 大标题。 */
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(MiuixTheme.colorScheme.surface)
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MiuixBackButton(onClick = onBack)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "用户协议",
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                )
-            }
-            LazyColumn(Modifier.fillMaxSize()) {
-                item(key = "bigTitle") {
-                    Column(Modifier.padding(horizontal = 20.dp)) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            doc.title,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onBackground
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            doc.date + " 发布",
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
-                        Spacer(Modifier.height(16.dp))
-                    }
-                }
-                agreementItems(doc)
-            }
-        }
-        return
-    }
 
     /* 菜单要一层整页宿主，否则 GlassTransformPopup 退化成局部 Box，
        面板位置按窗口坐标算就跑到左上角、还被裁成一小块（beta122 的真机现象）。 */
     HfGlassMenuHost {
     Box(Modifier.fillMaxSize()) {
     KsuPage(
-        title = "用户协议",
+        /* 紧凑标题与大标题必须同一句：滚动收起时才不会突然变成另一个名字（用户指出的"标题是固定的"） */
+        title = doc.title,
         onBack = onBack,
         modifier = modifier,
         largeTitle = doc.title,
