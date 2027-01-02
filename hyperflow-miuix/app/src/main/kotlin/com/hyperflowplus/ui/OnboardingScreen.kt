@@ -346,8 +346,7 @@ fun OnboardingScreen(state: HFState) {
                                             color = MiuixTheme.colorScheme.primary,
                                         )
                                         Text(
-                                            text = "v${HyperFlowAgreement.VERSION} · " +
-                                                    "${HyperFlowAgreement.DATE} 生效 · 共 " +
+                                            text = "${HyperFlowAgreement.DATE} 发布 · 共 " +
                                                     "${HyperFlowAgreement.doc.sections.size} 章",
                                             fontSize = 11.5.sp,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

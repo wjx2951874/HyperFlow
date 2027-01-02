@@ -85,7 +85,8 @@ fun AgreementScreen(
         onBack = onBack,
         modifier = modifier,
         largeTitle = doc.title,
-        subtitle = "版本 ${doc.version} · 生效日期 ${doc.date}",
+        // 协议不标版本号：就直接写发布时间，用户只关心"这版什么时候发的"
+        subtitle = doc.date + " 发布",
         actions = {
             /* 撤回只对"确实同意过"的人有意义：没同意过就没有可撤回的东西，
                三点菜单整个不出现，而不是留一条灰的「本机没有同意记录」（beta128 用户指出）。

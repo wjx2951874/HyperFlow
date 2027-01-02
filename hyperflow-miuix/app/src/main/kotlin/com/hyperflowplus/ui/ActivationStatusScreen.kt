@@ -251,7 +251,8 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                 Column(Modifier.padding(16.dp)) {
                     InfoLine(
                         "用户协议",
-                        "v" + DemuActivation.AGREEMENT_VERSION + if (agreed) " · 已同意" else " · 未同意"
+                        com.hyperflowplus.demu.HyperFlowAgreement.DATE + " 发布" +
+                            (if (agreed) " · 已同意" else " · 未同意")
                     )
                     InfoLine("同意时间", if (agreed) fmtTime(DemuActivation.agreedAt(ctx)) else "未记录")
                     InfoLine(
