@@ -171,12 +171,10 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             ContributorsApi.refresh(ctx)
         }
-        // 只数"真落地"的条目：项目参考、还没做的都不算他在这项目里改了什么，
-        // 否则"被参考了一下"和"重做了整套界面"会排成一样重。
-        // 同分时保持接口给的 sort 顺序（所以用稳定排序，不二次打乱）。
-        people = (got ?: emptyList()).sortedByDescending { c ->
-            c.contributions.count { it.state == "done" && it.fixedVersion.isNotBlank() }
-        }
+        // 条目多的排前面。不看"是否已落地"：部分修复是这边还没修干净，
+        // 不是他出力少，拿这个把他往后压等于把我们的欠账算到他头上。
+        // 同条数时保持接口给的 sort 顺序（稳定排序，不二次打乱）。
+        people = (got ?: emptyList()).sortedByDescending { it.contributions.size }
         peopleLoaded = true
     }
 
