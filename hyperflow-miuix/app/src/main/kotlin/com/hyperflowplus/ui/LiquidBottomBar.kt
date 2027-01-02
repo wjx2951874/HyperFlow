@@ -90,7 +90,10 @@ fun LiquidBottomBar(
     val blurPx = with(density) { (if (liquid) 4.dp else 25.dp).toPx() }
     val lensHeight = with(density) { (if (liquid) 24.dp else 0.dp).toPx() }
     val lensAmount = with(density) { (if (liquid) 24.dp else 0.dp).toPx() }
-    val surfaceAlpha = if (liquid) 0.40f else 0.65f
+    // 诊断版：液态档【不垫容器色】（0f），只留折射/模糊/高光。
+    // 若玻璃管线在跑，胶囊里上下文会被明显模糊+边缘放大；若看不到任何变化，
+    // 说明采样为空（backdrop 没录到内容），那就不是参数问题了。
+    val surfaceAlpha = if (liquid) 0f else 0.65f
     val dotLensHeight = with(density) { 10.dp.toPx() }
     val dotLensAmount = with(density) { 14.dp.toPx() }
     val containerColor = MiuixTheme.colorScheme.surfaceContainer
