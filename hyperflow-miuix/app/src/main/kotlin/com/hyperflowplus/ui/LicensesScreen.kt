@@ -1,5 +1,8 @@
 package com.hyperflowplus.ui
 
+import androidx.activity.compose.BackHandler
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.drawBackdrop
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -171,16 +174,20 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
      * 关掉了弹窗宿主 —— HyperDialog 一律渲染不出来，表现就是"点开源仓库没反应"、
      * "点贡献者打不开"。这里改成页内二级页：点进去整页换成详情，顶栏带返回，
      * 能放的东西也比弹窗多（仓库直链、多条贡献、多平台账号）。 */
-    selected?.let { lib ->
-        LibDetailPage(lib, onBack = { selected = null })
-        return
-    }
-    selectedPerson?.let { person ->
+    /* 不能在 @Composable 里用早期 return 切页面。
+     * 早退会跳过后面的 remember，slot 顺序一变，详情页的列表状态与手势就错位 ——
+     * 表现就是"点进去滑不动、顶栏也不跟着变"。这里写成互斥分支，结构稳定。
+     * 另外两页都补了 BackHandler：它们是页内二级页，系统返回要回致谢页，
+     * 不拦的话会一路弹到设置页。 */
+    val person = selectedPerson
+    val lib = selected
+    if (person != null) {
+        BackHandler { selectedPerson = null }
         ContributorDetailPage(person, onBack = { selectedPerson = null })
-        return
-    }
-
-    KsuPage(
+    } else if (lib != null) {
+        BackHandler { selected = null }
+        LibDetailPage(lib, onBack = { selected = null })
+    } else KsuPage(
         title = "致谢与许可",
         onBack = onBack,
         modifier = modifier,
@@ -285,10 +292,43 @@ private fun LibDetailPage(lib: Lib, onBack: () -> Unit) {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
     KsuPage(
-        title = lib.name,
+        // 紧凑标题写页面性质，大标题才是库名；副标题把作者和许可一排放着
+        title = "仓库详情",
         onBack = onBack,
         largeTitle = lib.name,
-        subtitle = null
+        subtitle = "${lib.author} · ${lib.license}",
+        bottomBar = { bd ->
+            // 操作从卡片里挪到常量底部：一是不用滚到底才能点，二是这里能采样到
+            // KsuPage 的 backdrop，画出来才是真模糊，不是一块实色板。
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (copied) "已复制" else "复制直链",
+                    style = MiuixTheme.textStyles.body2,
+                    color = if (copied) MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    else MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("HyperFlow 仓库地址", lib.url))
+                            copied = true
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                )
+                GlassBarButton(
+                    text = "打开仓库",
+                    onClick = { open(lib.url) },
+                    backdrop = bd,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     ) {
         // 说明 + 作者/许可证：从副标题和尾部提示挪进正文，页面不再到处是小字注释
         item(key = "d1") {
@@ -343,24 +383,6 @@ private fun LibDetailPage(lib: Lib, onBack: () -> Unit) {
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
-                    )
-                    Text(
-                        if (copied) "已复制到剪贴板" else "复制直链",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("HyperFlow 仓库地址", lib.url))
-                                copied = true
-                            }
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                    )
                 }
             }
         }
@@ -430,11 +452,12 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
         if (url.isBlank()) return
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
-    // 标题写页面性质，不占人名：头像 + 昵称 + 平台账号都在卡片里，账号行点一下跳主页
+    // 大标题直接放人名 —— 进来第一眼是"这是谁"，滑下去顶栏才收成"贡献详情"。
+    // 原来两处都写"贡献详情"，整页看不出和哪个人有关，标题也没层次。
     KsuPage(
         title = "贡献详情",
         onBack = onBack,
-        largeTitle = "贡献详情",
+        largeTitle = c.name,
         subtitle = null
     ) {
         item(key = "who") {
@@ -468,29 +491,30 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                                 )
                             }
                         } else {
+                            // 之前每行是"蓝色文字 + 箭头"的排法，看着就是一排小按钮，
+                            // 用户说"进酷安的按钮太难看了"。现在压成小字连接：
+                            // 平台名走次要色、账号走主题色，不加箭头、不加底色。
                             links.forEach { a ->
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 3.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .padding(top = 4.dp)
+                                        .clip(RoundedCornerShape(6.dp))
                                         .clickable { open(a.url) },
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        if (a.sub.isBlank()) a.platform else "${a.platform} · ${a.sub}",
-                                        style = MiuixTheme.textStyles.body2,
+                                        a.platform,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.width(56.dp)
+                                    )
+                                    Text(
+                                        a.sub.ifBlank { "打开主页" },
+                                        style = MiuixTheme.textStyles.footnote1,
                                         color = MiuixTheme.colorScheme.primary,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Icon(
-                                        Icons.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -547,12 +571,21 @@ private fun ContributionLine(ct: Contribution) {
             color = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.9f)
         )
         val parts = buildList {
+            // 只有真拿到日期才敢写"提出"；没有日期就写"收录"，不拿版本号冒充时间。
+            // 老文案的问题：内置名单里 date 全是空，于是每行都显示
+            // "v1.1.0 提出 · v1.1.0 已修复" —— 同一版本既提出又修复，自相矛盾。
+            val sameVer = ct.fixedVersion.isNotBlank() && ct.fixedVersion == ct.version
             if (ct.date.isNotBlank()) add("${ct.date} 提出")
-            else if (ct.version.isNotBlank()) add("${ct.version} 提出")
+            else if (ct.version.isNotBlank()) {
+                add(if (sameVer && ct.state == "done") "${ct.version} 收录并落地" else "${ct.version} 收录")
+            }
             when {
+                ct.fixedDate.isNotBlank() -> add("${ct.fixedDate} 修复")
+                // 同版本已在上一句合并过，这里不再重复
+                sameVer -> Unit
                 ct.fixedVersion.isNotBlank() && ct.state == "partial" ->
                     add("${ct.fixedVersion} 修了主场景")
-                ct.fixedVersion.isNotBlank() -> add("${ct.fixedVersion} 已修复")
+                ct.fixedVersion.isNotBlank() -> add("${ct.fixedVersion} 落地")
             }
         }
         val showTag = ct.state == "partial" || ct.state == "planned"
@@ -671,5 +704,41 @@ private fun RemoteAvatar(url: String, fallback: String, size: Dp) {
                 color = MiuixTheme.colorScheme.onBackground
             )
         }
+    }
+}
+
+/**
+ * 底部操作条上的玻璃按钮。
+ *
+ * 采样 [backdrop]（KsuPage 录制的页面层）后再压一层主题色，所以看到的是
+ * "模糊的页面内容 + 半透明蓝"，而不是一块实色块 —— 用户对"实色板"的定义是玻璃全无。
+ */
+@Composable
+private fun GlassBarButton(
+    text: String,
+    onClick: () -> Unit,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    val container = MiuixTheme.colorScheme.primary
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(shape)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { shape },
+                effects = { blur(22.dp.toPx(), 22.dp.toPx()) },
+                onDrawSurface = { drawRect(container.copy(alpha = 0.72f)) },
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onPrimary
+        )
     }
 }

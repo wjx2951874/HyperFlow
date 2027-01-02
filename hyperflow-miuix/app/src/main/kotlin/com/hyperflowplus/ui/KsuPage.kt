@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
@@ -71,6 +73,11 @@ fun KsuPage(
     largeTitle: String = title,
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    /**
+     * 底部常驻操作区。参数是这一页自己的 backdrop —— 拿它去 drawBackdrop，
+     * 采样到的才是页面内容，模糊是真的；自己另建一层采样不到任何东西，只会是一片白。
+     */
+    bottomBar: (@Composable (Backdrop) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val topAppBarScrollBehavior = MiuixScrollBehavior()
@@ -104,6 +111,13 @@ fun KsuPage(
         contentWindowInsets = WindowInsets.systemBars
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
+        bottomBar = {
+            bottomBar?.let { bar ->
+                // 底条的窗口 inset 自己补：Scaffold 的 contentWindowInsets 只取了横向，
+                // 不给的话按钮会压到手势条上。
+                Box(Modifier.navigationBarsPadding()) { bar(backdrop) }
+            }
+        },
         topBar = {
             GlassTopAppBar(
                 title = title,
@@ -135,7 +149,8 @@ fun KsuPage(
                     .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
                 contentPadding = PaddingValues(
                     top = inner.calculateTopPadding(),
-                    bottom = inner.calculateBottomPadding() + 24.dp,
+                    // 有底条时多留一截，最后一条不会被玻璃条挡住
+                    bottom = inner.calculateBottomPadding() + if (bottomBar == null) 24.dp else 104.dp,
                     start = inner.calculateStartPadding(layoutDirection),
                     end = inner.calculateEndPadding(layoutDirection)
                 ),
