@@ -334,7 +334,7 @@ fun HyperFlowApp() {
                 else 0.dp
 
             // 液态玻璃 backdrop：在 Scaffold 内容区挂 layerBackdrop 捕获页面内容，供悬浮胶囊折射。
-            // InstallerX 同款结构：胶囊在 bottomBar 槽（内容区之外、绘制顺序在内容之后）采样，
+            // 结构：胶囊在 bottomBar 槽（内容区之外、绘制顺序在内容之后）采样，
             // 不会把胶囊自身卷进捕获子树（v0.5.3 之前的 BarBlurHost 包整页会自采递归崩溃，弃用）。
             // 修复"玻璃后背景变黑"（v0.5.13 根治）：此前 backdrop 用无 block 的 rememberLayerBackdrop()
             // —— 只录制页面 UI、不铺底色，页面内容下方空白区域在采样时是透明 → 玻璃折射区变黑；
@@ -358,7 +358,7 @@ fun HyperFlowApp() {
             HfGlassMenuHost {
 Scaffold(
                 containerColor = MiuixTheme.colorScheme.surface,
-                // 不显式传 popupHost：回落 Scaffold 默认 popup/overlay 宿主（InstallerX 同款），
+                // 不显式传 popupHost：回落 Scaffold 默认 popup/overlay 宿主，
                 // 空 { } 会顶掉默认宿主导致 Overlay 菜单找不到宿主而崩
                 modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection),
                 topBar = {
@@ -920,7 +920,7 @@ private fun checkUpdate(
     }.start()
 }
 
-/** 自定义顶栏：InstallerX 风格大标题（28sp、左对齐、沉稳靠下），右侧放操作按钮 */
+/** 自定义顶栏：大标题（28sp、左对齐、沉稳靠下），右侧放操作按钮 */
 @Composable
 private fun CustomTopBar(
     title: String,

@@ -1154,7 +1154,7 @@ private fun EnvItem(
                 .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Miuix 状态大图标：绿底白勾 / 红底白叉（复用 Miuix 资源，InstallerX 同款样式）
+            // Miuix 状态大图标：绿底白勾 / 红底白叉（复用 Miuix 资源）
             Box(
                 Modifier.size(26.dp).clip(CircleShape).background(if (ok) CGreen else CRed),
                 contentAlignment = Alignment.Center
@@ -1209,7 +1209,7 @@ private fun launchKernelSu() {
     runCatching { RootExec.su("monkey -p com.rifsxd.ksu -c android.intent.category.LAUNCHER 1") }
 }
 
-/** 状态数值卡（v0.5.11：InstallerX 同款——上小标签 + 下大数值） */
+/** 状态数值卡（上小标签 + 下大数值） */
 @Composable
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
     Card(modifier.padding(vertical = 3.dp)) {
@@ -1234,7 +1234,7 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
     }
 }
 
-/** 单行信息行（v0.5.11：InstallerX 同款——左侧标签 + 右侧值；可点击触发调试机关） */
+/** 单行信息行（左侧标签 + 右侧值；可点击触发调试机关） */
 @Composable
 private fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null) {
     Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {

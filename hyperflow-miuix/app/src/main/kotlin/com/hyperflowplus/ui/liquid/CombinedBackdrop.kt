@@ -27,7 +27,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
  * （选中项胶囊）的单一采样源——否则指示器只能采到基础层，看不到
  * 上面覆盖层的内容。
  *
- * 中文注释：本类在当前版本（v0.5.3，InstallerX 同款结构）中由
+ * 中文注释：本类在当前版本（v0.5.3）中由
  * 胶囊内部 rememberLayerBackdrop() 自捕获替代，主要保留给
  * 需要多层 backdrop 合成的场景复用。
  */

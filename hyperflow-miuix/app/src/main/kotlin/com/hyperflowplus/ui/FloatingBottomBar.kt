@@ -136,7 +136,7 @@ enum class FloatingBottomBarMode {
 // 去掉原"随重力晃动的高光层"——官方把这套镜面高光整体移出了 blur 管线。
 
 /**
- * 悬浮导航栏胶囊（InstallerX Revived 原版移植，GPL-3.0）。
+ * 悬浮导航栏胶囊。
  *
  * 结构三层（液态玻璃模式）：
  *   1. 基础层：未选中态所有 tab（胶囊背景 = 窗口 backdrop 折射）；
