@@ -147,18 +147,16 @@ fun LiquidNavBar(
         )
         // 液态玻璃：Bionic 高折射档（ior 4.0 → 4.6，饱和 2.6，边宽 60）
         // 边缘会有明显透镜位移与色散，中间保持通透 —— 这才是"液滴"的观感
-        iosLiquid -> {
-            val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-            val base = if (dark) GlassStyles.BionicMediumSemiboldMotion else GlassStyles.BionicMediumNormal
-            GlassBar(
-                selectedTabIndex, onTabSelected, items,
-                backdrop = if (glassEnabled) backdrop else null,
-                badgeIndex = badgeIndex,
-                navBottom = navBottom,
-                style = base.copy(refract = GlassRefract(4.6f)),
-                shadow = GlassShadows.Regular,
-            )
-        }
+        // 液态玻璃：本项目自绘（LiquidGlassBar，自研 AGSL 折射 + 色散 + 边缘高光）。
+        // 官方 GlassNavigationBar 的档位在真机上区分不出来，这里不再走它。
+        iosLiquid -> LiquidGlassBar(
+            selectedTabIndex = selectedTabIndex,
+            onTabSelected = onTabSelected,
+            items = items,
+            backdrop = if (glassEnabled) backdrop else null,
+            navBottom = navBottom,
+            badgeIndex = badgeIndex,
+        )
         // 悬浮：高光档 + 加厚投影，采样 backdrop 做真模糊 —— 看得出整条胶囊浮在页面上
         else -> GlassBar(
             selectedTabIndex, onTabSelected, items,
