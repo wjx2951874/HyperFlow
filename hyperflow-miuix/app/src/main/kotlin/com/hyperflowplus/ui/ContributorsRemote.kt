@@ -167,6 +167,37 @@ object ContributorsApi {
         return json?.let { runCatching { parse(it) }.getOrNull() } ?: BASELINE
     }
 
+    /**
+     * 在线提交建议。成功返回 null，失败返回一句能直接显示的话。
+     * 后台：POST /api/contributors/submit（进待审表，采纳后人工并进名单）。
+     */
+    fun submit(body: JSONObject): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val http = (URL(ENDPOINT + "/submit").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 10000
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+            }
+            conn = http
+            http.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = http.responseCode
+            val raw = (if (code in 200..299) http.inputStream else http.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val ok = runCatching { JSONObject(raw).optBoolean("ok") }.getOrDefault(false)
+            if (code in 200..299 && ok) null
+            else runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                .ifBlank { "提交失败（HTTP $code）" }
+        } catch (e: Exception) {
+            "网络不通，稍后再试"
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     /** 上次成功拉取的时间，0 = 从没成功过 */
     fun cacheTime(ctx: Context): Long =
         ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getLong(KEY_TIME, 0L)

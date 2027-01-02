@@ -50,6 +50,11 @@ export default {
     }
     if (path === '/api/verify') return verify(req, env);
 
+    // ---- 贡献名单（App 致谢页远程配置；发文/改版本/换头像都不必重新出包）
+    if (path === '/api/contributors') return contributorsPublic(env);
+    if (path === '/api/contributors/submit' && req.method === 'POST')
+      return contributorsSubmit(req, env);
+
     // ---- 登录
     if (path === '/api/auth/login' && req.method === 'POST') return login(req, env);
     if (path === '/api/auth/logout' && req.method === 'POST') return logout(req, env);
@@ -88,6 +93,120 @@ function json(obj, status = 200, extra = {}) {
     status,
     headers: { 'content-type': 'application/json; charset=utf-8', ...cors(), ...extra },
   });
+}
+
+/* ---------------- 贡献名单 ---------------- */
+
+// 名单存库里，App 装在手机上的旧版本也能看到最新名单：加人、补条目、换头像、
+// 调顺序都只改这张表。首次访问自动建表并按下面的种子铺一遍，之后以库为准。
+const CONTRIB_SEED = [
+  {
+    name: 'Lxithral', handle: '酷安 UID 29830069', coolapk: '29830069', avatar: '', sort: 0,
+    items: [
+      { version: 'v1.1.0', text: '提议并协助重做了主题设置与整体界面', fixedVersion: 'v1.1.0', state: 'done' },
+    ],
+  },
+  {
+    name: '巛秀儿', handle: '酷安 UID 1307807', coolapk: '1307807', avatar: '', sort: 1,
+    items: [
+      { version: 'v1.0.1', text: '其「互联不互通」模块在正式版阶段作为项目参考（v1.0.1 酷安发布动态已点名致谢）', fixedVersion: '', state: 'done' },
+      { version: 'v1.1.0', text: '提议并协助做了解锁时的来电流转：支持 VoIP 的设备可直接接听，不支持的自动降级成卡片通知', fixedVersion: 'v1.1.0', state: 'done' },
+    ],
+  },
+  {
+    name: '柴宝柴宝', handle: '酷安 UID 2829150', coolapk: '2829150', avatar: '', sort: 2,
+    items: [
+      { version: 'v1.0.1', text: '其「双开通知桥」模块在正式版阶段作为项目参考（v1.0.1 酷安发布动态已点名致谢）', fixedVersion: '', state: 'done' },
+      { version: 'v1.1.0', text: '反馈双开通知流转会连带拉起主应用：用其他设备拉分身通知时会同时拉起两个微信、主微信压在上层', fixedVersion: 'v1.1.0', state: 'partial' },
+    ],
+  },
+  {
+    name: '鱼浴于雨', handle: '酷安 UID 669124', coolapk: '669124', avatar: '', sort: 3,
+    items: [
+      { version: 'v1.1.0', text: '提议支持识别更多 Root 管理器的授权状态（KernelSU / Magisk / APatch）', fixedVersion: 'v1.1.0', state: 'done' },
+    ],
+  },
+];
+
+async function ensureContribSchema(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS contributors (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    handle TEXT, avatar TEXT, url TEXT,
+    coolapk TEXT, bilibili TEXT, github TEXT,
+    sort INTEGER DEFAULT 0,
+    items TEXT NOT NULL DEFAULT '[]',
+    updated_at INTEGER
+  )`).run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS contributor_submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT, platform TEXT, uid TEXT, text TEXT,
+    app_version TEXT, device TEXT,
+    created_at INTEGER, state TEXT DEFAULT 'new'
+  )`).run();
+  const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM contributors').first();
+  if (!c || !Number(c.n)) {
+    const now = Math.floor(Date.now() / 1000);
+    for (const p of CONTRIB_SEED) {
+      await env.DB.prepare(
+        `INSERT INTO contributors (name,handle,avatar,url,coolapk,bilibili,github,sort,items,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`
+      ).bind(
+        p.name, p.handle || '', p.avatar || '',
+        p.coolapk ? `https://www.coolapk.com/u/${p.coolapk}` : '',
+        p.coolapk || '', '', '', p.sort || 0,
+        JSON.stringify(p.items || []), now
+      ).run();
+    }
+  }
+}
+
+async function contributorsPublic(env) {
+  try {
+    await ensureContribSchema(env);
+    const r = await env.DB.prepare(
+      'SELECT name,handle,avatar,url,coolapk,bilibili,github,sort,items FROM contributors ORDER BY sort ASC, id ASC'
+    ).all();
+    const people = (r.results || []).map((x) => ({
+      name: x.name,
+      handle: x.handle || '',
+      avatar: x.avatar || '',
+      url: x.url || '',
+      coolapk: x.coolapk || '',
+      bilibili: x.bilibili || '',
+      github: x.github || '',
+      contributions: (() => { try { return JSON.parse(x.items || '[]'); } catch { return []; } })(),
+    }));
+    return json({ ok: true, people }, 200, { 'cache-control': 'no-store' });
+  } catch (e) {
+    return json({ ok: false, error: String(e && e.message ? e.message : e) }, 500);
+  }
+}
+
+// App 里「我也想提个建议」提交上来，进待审表；采纳后由后台人工并进 contributors
+async function contributorsSubmit(req, env) {
+  let b = {};
+  try { b = await req.json(); } catch {}
+  const text = String((b && b.text) || '').trim().slice(0, 2000);
+  if (!text) return json({ ok: false, error: '写点具体内容吧' }, 400);
+  try {
+    await ensureContribSchema(env);
+    await env.DB.prepare(
+      `INSERT INTO contributor_submissions (name,platform,uid,text,app_version,device,created_at,state)
+       VALUES (?,?,?,?,?,?,?,'new')`
+    ).bind(
+      String((b && b.name) || '').slice(0, 60),
+      String((b && b.platform) || '').slice(0, 20),
+      String((b && b.uid) || '').slice(0, 40),
+      text,
+      String((b && b.version) || '').slice(0, 30),
+      String((b && b.device) || '').slice(0, 120),
+      Math.floor(Date.now() / 1000)
+    ).run();
+    return json({ ok: true });
+  } catch (e) {
+    return json({ ok: false, error: String(e && e.message ? e.message : e) }, 500);
+  }
 }
 
 /* ---------------- 上报 ---------------- */
