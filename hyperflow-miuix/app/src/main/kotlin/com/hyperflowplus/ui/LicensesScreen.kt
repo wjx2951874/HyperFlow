@@ -62,16 +62,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 
-/** 项目作者：名单里是"别人帮了什么"，作者单独一行，不混进贡献者 */
-private val AUTHOR = Contributor(
-    name = "翰德姆",
-    handle = "酷安 UID 4112338",
-    avatar = "",
-    url = "https://www.coolapk.com/u/4112338",
-    contributions = emptyList(),
-    coolapk = "4112338",
-)
-
 /** 开源库条目 */
 private data class Lib(
     val name: String,
@@ -181,8 +171,12 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             ContributorsApi.refresh(ctx)
         }
-        // 贡献多的排前面，依次往后 —— 谁出力多一眼能看到
-        people = (got ?: emptyList()).sortedByDescending { it.contributions.size }
+        // 只数"真落地"的条目：项目参考、还没做的都不算他在这项目里改了什么，
+        // 否则"被参考了一下"和"重做了整套界面"会排成一样重。
+        // 同分时保持接口给的 sort 顺序（所以用稳定排序，不二次打乱）。
+        people = (got ?: emptyList()).sortedByDescending { c ->
+            c.contributions.count { it.state == "done" && it.fixedVersion.isNotBlank() }
+        }
         peopleLoaded = true
     }
 
@@ -265,46 +259,6 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
 
-        // 作者单独一行：这张名单写的是"别人帮了什么"，把自己混进去会让它失去意义；
-        // 但页面上还是要有"这项目谁的"这个答案，所以放在名单正下方、视觉上区分开。
-        item(key = "author") {
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-            ) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                        runCatching {
-                            ctx.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(AUTHOR.url))
-                            )
-                        }
-                    }.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    RemoteAvatar(urls = ContributorsApi.avatarCandidates(AUTHOR), size = 32.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "项目作者 · ${AUTHOR.name}",
-                            style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            AUTHOR.handle,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
-                    }
-                }
-            }
-        }
-
         // 让看名单的人也有路可走：直接写、直接提交，不用自己组织一段话去私信。
         item(key = "propose") {
             Card(
@@ -314,7 +268,7 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             ) {
                 ArrowPreference(
                     title = "我也想提个建议",
-                    summary = "采纳后会出现在上面这份名单里",
+                    summary = "功能想法、用着别扭的地方，都能提",
                     onClick = { proposing = true }
                 )
             }
@@ -816,16 +770,16 @@ private fun AppIcon(pkg: String?, size: Dp) {
 /**
  * 「我也想提个建议」——页内提交页。
  *
- * 之前是"复制模板 + 跳酷安"，等于把组织语言的活又推回给用户；
- * 后台现在有 /api/contributors/submit，直接在这里写、直接提交，
- * 提交失败才退回"复制 + 去酷安私信"这条老路。
+ * 不让人填身份：这 App 是激活制，服务端本来就有这台设备对应的酷安账号，
+ * 再让他手打一遍 UID 纯属多余。提交时自动带上账号、设备、系统、版本和一小段
+ * 运行状态，够定位问题就行；页面上把"会带什么"写清楚，不偷偷传。
  */
 @Composable
 private fun ProposePage(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    var kind by remember { mutableStateOf("新功能") }
     var text by remember { mutableStateOf("") }
-    var uid by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf("") }
@@ -834,25 +788,33 @@ private fun ProposePage(onBack: () -> Unit) {
         if (sending) return
         val body = text.trim()
         if (body.length < 4) {
-            err = "多写两句吧，太短了看不出你想改什么"
+            err = "多写两句吧，太短了看不出你想要什么"
             return
         }
         err = ""
         sending = true
+        val act = com.hyperflowplus.demu.DemuActivation
         val ver = runCatching {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
         }.getOrNull().orEmpty()
-        val dev = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+        val log = runCatching {
+            org.json.JSONObject()
+                .put("os", com.hyperflowplus.demu.HfSystemInfo.osVersion(ctx).orEmpty())
+                .put("uptimeMin", android.os.SystemClock.elapsedRealtime() / 60000)
+                .put("activatedAt", act.activatedAt(ctx).orEmpty())
+        }.getOrDefault(org.json.JSONObject())
         scope.launch {
             val e = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 ContributorsApi.submit(
                     org.json.JSONObject()
-                        .put("name", "")
-                        .put("platform", "酷安")
-                        .put("uid", uid.trim())
+                        .put("kind", kind)
                         .put("text", body)
+                        .put("uid", act.coolapkUid(ctx).orEmpty())
+                        .put("coolapkName", act.coolapkName(ctx).orEmpty())
+                        .put("deviceId", act.androidId(ctx))
                         .put("version", ver)
-                        .put("device", dev)
+                        .put("device", act.deviceLabel())
+                        .put("log", log)
                 )
             }
             sending = false
@@ -863,8 +825,8 @@ private fun ProposePage(onBack: () -> Unit) {
     KsuPage(
         title = "提个建议",
         onBack = onBack,
-        largeTitle = if (done) "提交好了" else "提个建议",
-        subtitle = if (done) "采纳后你的名字会出现在致谢名单里" else "采纳后会出现在致谢名单里"
+        largeTitle = if (done) "记下了" else "提个建议",
+        subtitle = if (done) "谢谢，这条会有人看" else "不用填账号，发过来就行"
     ) {
         if (done) {
             item(key = "done") {
@@ -875,13 +837,16 @@ private fun ProposePage(onBack: () -> Unit) {
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
-                            "收到，谢了",
+                            "收到了",
                             style = MiuixTheme.textStyles.title4,
                             color = MiuixTheme.colorScheme.onBackground
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "每一条都会看。采纳了就把你名字和版本记进致谢名单，没采纳的也会在下一个版本里说明原因。",
+                            "已经连账号和设备的上下文一起存进后台，不用再补一句" +
+                                "我用的是某某手机"。\n\n" +
+                                "后来这条被采纳、并且真做进某个版本，就会把你的名字和版本" +
+                                "记进上面那份名单——渠道不限于酷安，以后开别的平台也认。",
                             style = MiuixTheme.textStyles.body2,
                             lineHeight = 20.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -896,6 +861,44 @@ private fun ProposePage(onBack: () -> Unit) {
                 }
             }
         } else {
+            item(key = "kind") {
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "想说的是哪一类",
+                            style = MiuixTheme.textStyles.title4,
+                            color = MiuixTheme.colorScheme.onBackground
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("新功能", "问题反馈").forEach { k ->
+                                val on = kind == k
+                                Text(
+                                    k,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = if (on) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(
+                                            if (on) MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                            else MiuixTheme.colorScheme.onBackground.copy(alpha = 0.05f)
+                                        )
+                                        .clickable { kind = k; err = "" }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "form") {
                 Card(
                     Modifier
@@ -907,17 +910,8 @@ private fun ProposePage(onBack: () -> Unit) {
                             value = text,
                             onValueChange = { text = it; err = "" },
                             modifier = Modifier.fillMaxWidth(),
-                            label = "想问的 / 想改的",
+                            label = if (kind == "新功能") "想要个什么功能，怎么用着更顺" else "在哪儿出的问题，点了什么、看到什么",
                             singleLine = false
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        TextField(
-                            value = uid,
-                            onValueChange = { uid = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = "酷安 UID（想署名就填）",
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
                         if (err.isNotBlank()) {
                             Spacer(Modifier.height(10.dp))
@@ -936,14 +930,32 @@ private fun ProposePage(onBack: () -> Unit) {
                     }
                 }
             }
+            // 写给用户看的"会带什么"：不让人猜后台传了哪些数据
             item(key = "hint") {
-                Text(
-                    "提交会带上 App 版本和机型，省得来回问。不想在这写也可以直接酷安私信作者。",
-                    style = MiuixTheme.textStyles.footnote1,
-                    lineHeight = 17.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
-                )
+                Card(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(
+                            "提交时会自动带上",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onBackground
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "· 你的酷安账号（就是激活时那个，不用再填）\n" +
+                                "· 设备型号、澎湃 OS 版本、模块版本\n" +
+                                "· 一段运行状态（已运行多久、激活时间）\n\n" +
+                                "只带这些，方便直接定位问题，不收集其它内容。\n" +
+                                "不想在这儿写，也可以酷安私信或到动态下评论，以后别的平台也会开。",
+                            style = MiuixTheme.textStyles.footnote1,
+                            lineHeight = 18.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
             }
         }
     }

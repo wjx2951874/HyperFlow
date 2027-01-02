@@ -144,6 +144,15 @@ async function ensureContribSchema(env) {
     app_version TEXT, device TEXT,
     created_at INTEGER, state TEXT DEFAULT 'new'
   )`).run();
+  // 后加的列：老库上执行会报"已存在"，吞掉即可
+  for (const sql of [
+    'ALTER TABLE contributor_submissions ADD COLUMN kind TEXT',
+    'ALTER TABLE contributor_submissions ADD COLUMN coolapk_name TEXT',
+    'ALTER TABLE contributor_submissions ADD COLUMN device_id TEXT',
+    'ALTER TABLE contributor_submissions ADD COLUMN log TEXT',
+  ]) {
+    try { await env.DB.prepare(sql).run(); } catch {}
+  }
   const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM contributors').first();
   if (!c || !Number(c.n)) {
     const now = Math.floor(Date.now() / 1000);
@@ -183,7 +192,8 @@ async function contributorsPublic(env) {
   }
 }
 
-// App 里「我也想提个建议」提交上来，进待审表；采纳后由后台人工并进 contributors
+// App 里「我也想提个建议」提交上来 → 待审表；采纳并上线后人工并进 contributors。
+// 身份不用用户填：激活制下这台设备对应哪个酷安账号，服务端本来就记着。
 async function contributorsSubmit(req, env) {
   let b = {};
   try { b = await req.json(); } catch {}
@@ -192,15 +202,20 @@ async function contributorsSubmit(req, env) {
   try {
     await ensureContribSchema(env);
     await env.DB.prepare(
-      `INSERT INTO contributor_submissions (name,platform,uid,text,app_version,device,created_at,state)
-       VALUES (?,?,?,?,?,?,?,'new')`
+      `INSERT INTO contributor_submissions
+       (name, platform, uid, coolapk_name, device_id, kind, text, app_version, device, log, created_at, state)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,'new')`
     ).bind(
-      String((b && b.name) || '').slice(0, 60),
-      String((b && b.platform) || '').slice(0, 20),
+      String((b && b.coolapkName) || '').slice(0, 60),
+      '酷安',
       String((b && b.uid) || '').slice(0, 40),
+      String((b && b.coolapkName) || '').slice(0, 60),
+      String((b && b.deviceId) || '').slice(0, 60),
+      String((b && b.kind) || '新功能').slice(0, 20),
       text,
       String((b && b.version) || '').slice(0, 30),
       String((b && b.device) || '').slice(0, 120),
+      (() => { try { return JSON.stringify((b && b.log) || {}).slice(0, 2000); } catch { return '{}'; } })(),
       Math.floor(Date.now() / 1000)
     ).run();
     return json({ ok: true });
