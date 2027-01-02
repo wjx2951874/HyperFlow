@@ -262,35 +262,6 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
         // 下半部分：用到的开源库
         item(key = "group") { SmallTitle("用到的仓库") }
-        /* 反馈入口放在这儿而不是致谢页：致谢页是给"被感谢的人"看的，
-           提建议是用户自己的动作，跟"联系作者"是同一件事的两条路 */
-        item(key = "propose") {
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-            ) {
-                ArrowPreference(
-                    title = "提个建议",
-                    summary = "功能想法、用着别扭的地方；采纳后会记进致谢名单",
-                    onClick = onOpenPropose
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 16.dp),
-                    thickness = 0.5.dp,
-                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
-                )
-                ArrowPreference(
-                    title = "我提过的",
-                    summary = "看进度、看回复，也能再补一条",
-                    onClick = {
-                        MainHolder.proposeStartMine = true
-                        onOpenPropose()
-                    }
-                )
-            }
-        }
-
         item(key = "list") {
             Card(
                 Modifier
@@ -1407,6 +1378,35 @@ fun ContactsScreen(onBack: () -> Unit, onOpenPropose: () -> Unit = {}) {
                 }
             }
         }
+        /* 反馈入口放在这儿而不是致谢页：致谢页是给"被感谢的人"看的，
+           提建议是用户自己的动作，跟"联系作者"是同一件事的两条路 */
+        item(key = "propose") {
+            Card(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+            ) {
+                ArrowPreference(
+                    title = "提个建议",
+                    summary = "功能想法、用着别扭的地方；采纳后会记进致谢名单",
+                    onClick = onOpenPropose
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 16.dp),
+                    thickness = 0.5.dp,
+                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
+                )
+                ArrowPreference(
+                    title = "我提过的",
+                    summary = "看进度、看回复，也能再补一条",
+                    onClick = {
+                        MainHolder.proposeStartMine = true
+                        onOpenPropose()
+                    }
+                )
+            }
+        }
+
         item(key = "list") {
             Card(
                 Modifier
