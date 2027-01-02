@@ -2,6 +2,7 @@ package com.hyperflowplus.ui
 
 import androidx.activity.compose.BackHandler
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
 import android.content.ClipData
 import android.content.ClipboardManager
