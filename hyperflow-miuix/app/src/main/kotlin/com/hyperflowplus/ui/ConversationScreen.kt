@@ -266,8 +266,10 @@ fun ConversationScreen(
                         Text(
                             body.ifEmpty { "(无正文)" },
                             style = TextStyle(
-                                fontSize = 16.sp,
-                                lineHeight = 17.6.sp,
+                                // 反编译 18.0.0.32 得到的 16sp / 1.1 倍行距是旧版口径，
+                                // 在 HyperOS 4 上读起来偏小且行挤成一团，按实际观感提到 17sp / 1.29。
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp,
                                 color = MiuixTheme.colorScheme.onSurface
                             ),
                             modifier = Modifier
