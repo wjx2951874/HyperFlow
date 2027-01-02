@@ -83,7 +83,6 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
        免得写两遍遮罩卡片、也免得两处行为不一致（KsuPage 关掉了 popupHost，
        弹窗类组件在这页根本渲染不出来，只能用页内浮层）。 */
     var sheetMode by remember { mutableStateOf<String?>(null) }
-    var confirmLeft by remember { mutableStateOf(0) }
     var logExpanded by remember { mutableStateOf(false) }
 
     val activated = remember(refresh) { DemuActivation.isActivated(ctx) }
@@ -113,17 +112,6 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
             }
             .distinct()
         CheckStats(checks.size, ok, fail, unknown, firstAt, binds)
-    }
-
-    /* 弹出即开始 5 秒倒计时：红色确认键在倒数结束前不可点 */
-    LaunchedEffect(sheetMode) {
-        if (sheetMode != null) {
-            confirmLeft = 5
-            while (confirmLeft > 0) {
-                delay(1000)
-                confirmLeft--
-            }
-        }
     }
 
     /* 菜单要一层整页宿主，否则 GlassTransformPopup 退化成局部 Box，
@@ -469,99 +457,41 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
 
     }
 
-    /* 取消激活的二次确认。
-     *
-     * 之前用 HyperDialog / ConfirmDialog，两个最后都落在 miuix 的 OverlayDialog 上，
-     * 要靠 Scaffold 的 popupHost 才能渲染；KsuPage 显式把 popupHost 传成 { } 关掉了宿主，
-     * 于是"点取消激活没有任何反应"。这里不再走任何弹窗宿主，直接用页面内的浮层：
-     * 遮罩 + 底部卡片，渲染在当前页面里，一定能弹出来。
-     * 确认键是实心红，5 秒倒计时挡误触。 */
-    val sheetTitle = if (sheetMode == "withdraw") "撤销同意" else "取消激活"
+    /* 取消激活 / 撤销同意的二次确认：统一走 ConfirmDialog（HyperDialog 系统覆盖层），
+       和功能页关开关那些弹窗同一套外壳。之前手写的遮罩卡片不是 MIUI X 的样子（beta128 用户指出）。
+       危险动作用 confirmDanger 的红按钮，倒计时交给 countdownSec。 */
+    val sheetTitle = if (sheetMode == "withdraw") "撤销同意？" else "取消激活？"
     val sheetBody = if (sheetMode == "withdraw")
         "撤销后协议同意记录和绑定账号一起清空，App 退回引导页；要重新读一遍协议、" +
-                "再重新激活才能继续用。\n" +
+                "再重新激活才能继续用。\n\n" +
                 "本机操作记录会留着（撤销这件事本身也留痕）；" +
                 "服务端已上传的历史要删，请酷安私信 @翰德姆。"
     else
         "取消后本机激活标记会被清空，App 退回引导页，要重新激活才能用；" +
-                "同时停止向服务器上报任何设备信息。\n" +
+                "同时停止向服务器上报任何设备信息。\n\n" +
                 "这条操作会留在下面的记录里，包括当时的账号和时间；" +
                 "服务端已上传的历史要删，请酷安私信 @翰德姆。"
     val sheetConfirm = if (sheetMode == "withdraw") "确认撤销" else "确认取消"
 
-    AnimatedVisibility(
-        visible = sheetMode != null,
-        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 }),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
-            Card(
-                Modifier.fillMaxWidth(0.88f),
-                cornerRadius = 28.dp,
-                insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)
-            ) {
-                Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
-                    Text(
-                        text = sheetTitle,
-                        style = MiuixTheme.textStyles.title3,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = sheetBody,
-                        style = MiuixTheme.textStyles.body2,
-                        lineHeight = 20.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    )
-                    if (confirmLeft > 0) {
-                        Text(
-                            text = "$confirmLeft 秒后才能确认，先看清上面的后果",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { sheetMode = null },
-                            colors = ButtonDefaults.buttonColors(),
-                            modifier = Modifier.weight(1f),
-                            minHeight = 46.dp
-                        ) {
-                            Text("算了")
-                        }
-                        Button(
-                            onClick = {
-                                val mode = sheetMode
-                                sheetMode = null
-                                if (mode == "withdraw") DemuActivation.withdraw(ctx)
-                                else DemuActivation.deactivate(ctx)
-                                refresh++
-                                onBack()
-                                MainHolder.onReopenOnboarding()
-                            },
-                            enabled = confirmLeft == 0,
-                            colors = ButtonDefaults.buttonColors(
-                                color = MiuixTheme.colorScheme.error,
-                                disabledColor = MiuixTheme.colorScheme.error.copy(alpha = 0.25f),
-                                contentColor = Color.White,
-                                disabledContentColor = Color.White.copy(alpha = 0.6f)
-                            ),
-                            modifier = Modifier.weight(1.25f),
-                            minHeight = 46.dp
-                        ) {
-                            Text(sheetConfirm, fontSize = 14.sp)
-                        }
-                    }
-                }
-            }
-        }
-    }
+    ConfirmDialog(
+        show = sheetMode != null,
+        title = sheetTitle,
+        content = sheetBody,
+        cancelText = "算了",
+        confirmText = sheetConfirm,
+        confirmDanger = true,
+        countdownSec = 5,
+        onConfirm = {
+            val mode = sheetMode
+            sheetMode = null
+            if (mode == "withdraw") DemuActivation.withdraw(ctx)
+            else DemuActivation.deactivate(ctx)
+            refresh++
+            onBack()
+            MainHolder.onReopenOnboarding()
+        },
+        onDismiss = { sheetMode = null }
+    )
     }
     }
 }

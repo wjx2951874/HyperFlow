@@ -69,20 +69,10 @@ fun AgreementScreen(
 
     val ctx = LocalContext.current
     val agreed = remember { DemuActivation.hasAgreed(ctx) }
-    /* 撤回同意的确认浮层：和激活页同一套做法 —— 页内遮罩卡片，
-       不走 Scaffold 的 popupHost（那玩意在 KsuPage 里是关掉的）。 */
+    /* 撤回同意的确认弹窗：用 ConfirmDialog（HyperDialog 系统覆盖层），
+       和功能页关开关那些弹窗同一套外壳 —— 之前手写的遮罩卡片不是 MIUI X 的样子
+       （beta128 用户实测截图指出）。危险动作用 confirmDanger 的红，倒计时交给 countdownSec。 */
     var asking by remember { mutableStateOf(false) }
-    var left by remember { mutableStateOf(0) }
-
-    LaunchedEffect(asking) {
-        if (asking) {
-            left = 5
-            while (left > 0) {
-                delay(1000)
-                left--
-            }
-        }
-    }
 
     /* 菜单要一层整页宿主，否则 GlassTransformPopup 退化成局部 Box，
        面板位置按窗口坐标算就跑到左上角、还被裁成一小块（beta122 的真机现象）。 */
@@ -161,75 +151,26 @@ fun AgreementScreen(
             }
         }
     }
+    }
+    }
 
-    AnimatedVisibility(
-        visible = asking,
-        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 }),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
-            Card(
-                Modifier.fillMaxWidth(0.88f),
-                cornerRadius = 28.dp,
-                insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)
-            ) {
-                Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
-                    Text(
-                        text = "撤回同意",
-                        style = MiuixTheme.textStyles.title3,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "撤回后协议同意记录和绑定账号一起清空，App 退回引导页；" +
-                                "要重新读一遍协议、再重新激活才能继续用。\n" +
-                                "本机操作记录会留着（撤回这件事本身也留痕）；" +
-                                "服务端已上传的历史要删，请酷安私信 @翰德姆。",
-                        style = MiuixTheme.textStyles.body2,
-                        lineHeight = 20.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    )
-                    if (left > 0) {
-                        Text(
-                            text = "$left 秒后才能确认，先看清上面的后果",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { asking = false },
-                            colors = ButtonDefaults.buttonColors(),
-                            modifier = Modifier.weight(1f),
-                            minHeight = 46.dp
-                        ) { Text("算了") }
-                        Button(
-                            onClick = {
-                                asking = false
-                                DemuActivation.withdraw(ctx)
-                                onBack()
-                                MainHolder.onReopenOnboarding()
-                            },
-                            enabled = left == 0,
-                            colors = ButtonDefaults.buttonColors(
-                                color = MiuixTheme.colorScheme.error,
-                                disabledColor = MiuixTheme.colorScheme.error.copy(alpha = 0.25f),
-                                contentColor = Color.White,
-                                disabledContentColor = Color.White.copy(alpha = 0.6f)
-                            ),
-                            modifier = Modifier.weight(1.25f),
-                            minHeight = 46.dp
-                        ) { Text("确认撤回", fontSize = 14.sp) }
-                    }
-                }
-            }
-        }
-    }
-    }
-    }
+    ConfirmDialog(
+        show = asking,
+        title = "撤回同意？",
+        content = "撤回后协议同意记录和绑定账号一起清空，App 退回引导页；" +
+                "要重新读一遍协议、再重新激活才能继续用。\n\n" +
+                "本机操作记录会留着（撤回这件事本身也留痕）；" +
+                "服务端已上传的历史要删，请酷安私信 @翰德姆。",
+        cancelText = "算了",
+        confirmText = "确认撤回",
+        confirmDanger = true,
+        countdownSec = 5,
+        onConfirm = {
+            asking = false
+            DemuActivation.withdraw(ctx)
+            onBack()
+            MainHolder.onReopenOnboarding()
+        },
+        onDismiss = { asking = false }
+    )
 }
