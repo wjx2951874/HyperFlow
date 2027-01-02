@@ -631,10 +631,10 @@ fun DemuActivationScreen(
                         title = "激活",
                         largeTitle = "激活",
                         scrollBehavior = behavior,
+                        /* navigationIcon 要的是 @Composable () -> Unit?，
+                           不显式标注的话 if/else 会被推成普通函数类型，编译报类型不匹配 */
                         navigationIcon = if (onExit != null) {
-                            {
-                                DemuBackButton(backdrop = pageBackdrop) { onExit() }
-                            }
+                            @Composable { DemuBackButton(backdrop = pageBackdrop) { onExit() } }
                         } else null,
                     )
                 } else if (step == Step.ACCOUNT) {
