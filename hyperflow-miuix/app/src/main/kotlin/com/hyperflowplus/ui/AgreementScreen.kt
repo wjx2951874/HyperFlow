@@ -85,20 +85,19 @@ fun AgreementScreen(
         largeTitle = doc.title,
         subtitle = "版本 ${doc.version} · 生效日期 ${doc.date}",
         actions = {
-            /* 和消息页右上角那个三个点同一套：HfGlassMenu（GlassTransformPopup），
-               点开是从按钮位置展开的玻璃面板，不是我自己画的遮罩卡片。 */
-            HfGlassMenu(
-                icon = MiuixIcons.More,
-                contentDescription = "更多",
-                backdrop = LocalPageBackdrop.current,
-                entries = listOf(
-                    DropdownItem(
-                        text = if (agreed) "撤回同意" else "本机没有同意记录",
-                        enabled = agreed,
-                        onClick = { asking = true }
+            /* 撤回只对"确实同意过"的人有意义：没同意过就没有可撤回的东西，
+               三点菜单整个不出现，而不是留一条灰的「本机没有同意记录」（beta128 用户指出）。
+               同意过的才给这一项，点开是 HfGlassMenu 的玻璃面板。 */
+            if (agreed) {
+                HfGlassMenu(
+                    icon = MiuixIcons.More,
+                    contentDescription = "更多",
+                    backdrop = LocalPageBackdrop.current,
+                    entries = listOf(
+                        DropdownItem(text = "撤回同意", onClick = { asking = true })
                     )
                 )
-            )
+            }
         },
     ) {
         item(key = "intro") {

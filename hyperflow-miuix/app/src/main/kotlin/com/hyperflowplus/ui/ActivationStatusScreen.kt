@@ -130,20 +130,21 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                 icon = MiuixIcons.More,
                 contentDescription = "更多",
                 backdrop = LocalPageBackdrop.current,
-                entries = listOf(
-                    DropdownItem(
-                        text = if (activated) "取消激活" else "重新激活",
-                        onClick = {
-                            if (activated) sheetMode = "deactivate"
-                            else MainHolder.onReopenOnboarding()
-                        }
-                    ),
-                    DropdownItem(
-                        text = if (agreed) "撤回同意" else "本机没有同意记录",
-                        enabled = agreed,
-                        onClick = { sheetMode = "withdraw" }
+                entries = buildList {
+                    add(
+                        DropdownItem(
+                            text = if (activated) "取消激活" else "重新激活",
+                            onClick = {
+                                if (activated) sheetMode = "deactivate"
+                                else MainHolder.onReopenOnboarding()
+                            }
+                        )
                     )
-                )
+                    // 撤回只对同意过的人有意义：没同意过就没这条可撤的，不给灰项（beta128 用户指出）
+                    if (agreed) add(
+                        DropdownItem(text = "撤回同意", onClick = { sheetMode = "withdraw" })
+                    )
+                }
             )
         }
     ) {
