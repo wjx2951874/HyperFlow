@@ -1,11 +1,12 @@
 package com.hyperflowplus.ui
 
-// 液态玻璃底栏 —— 1.2.0-beta82
+// 液态玻璃底栏 —— 1.2.0-beta86
 //
-// 玻璃效果全部由 Kyant0/AndroidLiquidGlass 的 Backdrop 库绘制（Apache-2.0）：
-//   vibrancy() 提纯背景、blur() 模糊、lens() 做圆角矩形折射（带色散），
-//   指示器再叠 innerShadow() 做出"液滴浮在胶囊上"的层次。
-// 本文件只负责底栏本身的排版、选中态动画与点击区域，不含任何自写着色器。
+// 走 miuix 自己的 backdrop 链路（和历史那版能出效果的是同一条）：
+//   miuix 的 drawBackdrop + 项目内 liquid/ 的 vibrancy() / lens()
+//   liquid/ 那几个文件源自 Kyant0/AndroidLiquidGlass（Apache-2.0），
+//   是适配到 miuix BackdropEffectScope 的版本，不依赖已删除的旧高光 API。
+// 高光与描边在本文件自己画，不再依赖第三方库。
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -36,19 +37,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.hyperflowplus.ui.liquid.lens
+import com.hyperflowplus.ui.liquid.vibrancy
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -57,7 +59,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * 液态玻璃底栏：胶囊本体做折射，选中项是一颗独立的玻璃滴。
  *
- * @param backdrop 由 MainActivity 录制的页面层（[com.kyant.backdrop.backdrops.LayerBackdrop]）；
+ * @param backdrop 由 MainActivity 录制的页面层（miuix LayerBackdrop）；
  *   null 时退回不透明胶囊，不影响可用性。
  */
 @Composable
@@ -80,14 +82,14 @@ fun LiquidBottomBar(
     val capsule = RoundedCornerShape(percent = 50)
     val density = LocalDensity.current
 
-    val blurPx = with(density) { (if (liquid) 8.dp else 16.dp).toPx() }
+    // 历史那套的数值：blur 4dp、折射 24/24、容器色直接垫底（不是白 tint）
+    val blurPx = with(density) { (if (liquid) 4.dp else 25.dp).toPx() }
     val lensHeight = with(density) { (if (liquid) 24.dp else 9.dp).toPx() }
     val lensAmount = with(density) { (if (liquid) 24.dp else 7.dp).toPx() }
     val dotLensHeight = with(density) { 10.dp.toPx() }
-    val dotLensAmount = with(density) { 12.dp.toPx() }
-    // 容器色垫底（对应历史上那套的 containerColor 0.4）：让玻璃在纯白页面上也有厚度，
-    // 又不像纯白 tint 那样把采样画面压平
-    val surfaceTint = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = if (dark) 0.34f else 0.42f)
+    val dotLensAmount = with(density) { 14.dp.toPx() }
+    val containerColor = MiuixTheme.colorScheme.surfaceContainer
+    val dotSurface = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
 
     Box(
         modifier = Modifier
@@ -109,17 +111,31 @@ fun LiquidBottomBar(
                     shape = { capsule },
                     effects = {
                         vibrancy()
-                        blur(blurPx)
+                        blur(blurPx, blurPx)
                         lens(
                             refractionHeight = lensHeight,
                             refractionAmount = lensAmount,
                             depthEffect = liquid,
-                            chromaticAberration = liquid,
+                            chromaticAberration = if (liquid) 0.2f else 0f,
                         )
                     },
-                    // 库自带的高光（bloom 描边）显式开启：白底上全靠它把玻璃的边勾出来
-                    highlight = { Highlight.Default },
-                    onDrawSurface = { drawRect(surfaceTint) },
+                    onDrawSurface = {
+                        drawRect(containerColor.copy(alpha = if (dark) 0.55f else 0.62f))
+                    },
+                    // 自己画边缘高光：上新下暗各一道，白底上就靠它把玻璃的边勾出来
+                    onDrawFront = {
+                        val r = size.height / 2f
+                        val stroke = Stroke(width = 1.dp.toPx())
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                0f to Color.White.copy(alpha = if (dark) 0.30f else 0.85f),
+                                0.5f to Color.White.copy(alpha = 0.10f),
+                                1f to Color.Black.copy(alpha = if (dark) 0.25f else 0.10f),
+                            ),
+                            cornerRadius = CornerRadius(r, r),
+                            style = stroke,
+                        )
+                    },
                 )
             } else {
                 Modifier
@@ -140,7 +156,6 @@ fun LiquidBottomBar(
                     label = "liquidDot",
                 )
                 val dotShape = RoundedCornerShape(percent = 50)
-                val dotSurface = if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.42f)
                 val dotModifier = if (backdrop != null) {
                     Modifier.drawBackdrop(
                         backdrop = backdrop,
@@ -150,20 +165,24 @@ fun LiquidBottomBar(
                                 lens(
                                     refractionHeight = dotLensHeight,
                                     refractionAmount = dotLensAmount,
-                                    chromaticAberration = true,
+                                    chromaticAberration = 0.5f,
                                 )
                             } else {
-                                blur(with(density) { 6.dp.toPx() })
+                                blur(with(density) { 6.dp.toPx() }, with(density) { 6.dp.toPx() })
                             }
                         },
-                        highlight = { Highlight.Default },
-                        innerShadow = {
-                            InnerShadow(
-                                radius = 8.dp,
-                                alpha = if (dark) 0.32f else 0.18f,
+                        onDrawSurface = { drawRect(dotSurface) },
+                        onDrawFront = {
+                            val r = size.height / 2f
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.White.copy(alpha = 0.22f),
+                                    1f to Color.Black.copy(alpha = 0.10f),
+                                ),
+                                cornerRadius = CornerRadius(r, r),
+                                style = Stroke(width = 1.dp.toPx()),
                             )
                         },
-                        onDrawSurface = { drawRect(dotSurface) },
                     )
                 } else {
                     Modifier

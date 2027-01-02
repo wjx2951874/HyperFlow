@@ -99,7 +99,6 @@ import com.hyperflowplus.ui.LiquidNavBar
 import com.hyperflowplus.ui.LogListScreen
 import com.hyperflowplus.ui.RoundedIcons
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop as liquidLayerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.hyperflowplus.ui.LicensesScreen
 import com.hyperflowplus.ui.MainHolder
@@ -349,10 +348,6 @@ fun HyperFlowApp() {
             }
             // 液态玻璃另录一份：Backdrop 库（Kyant0/AndroidLiquidGlass）的类型与 miuix-blur
             // 不通用，底栏「液态玻璃」态需要它自己的 LayerBackdrop 才能做折射。
-            val liquidBackdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop {
-                drawRect(glassSurface)
-                drawContent()
-            }
 
             // 导航栏/悬浮胶囊的液态折射 backdrop 由 MainActivity 挂载（见上），不再用 BarBlurHost
             // 包内容页 —— 内容页盒子会卷入 backdrop 子树导致递归重绘崩溃。
@@ -503,19 +498,6 @@ Scaffold(
                             .fillMaxSize()
                             .background(MiuixTheme.colorScheme.surface)
                     ) {
-                        // 液态玻璃专用录制层（Backdrop 库）：只包页面内容，【不含底栏胶囊】。
-                        // 胶囊必须画在它外面 —— 否则胶囊自己也进了被采样的层，采样到的就是
-                        // 自己那块空白，结果是一块白板（beta83/beta84 就是这个现象）。
-                        // 与下面 miuix 的录制放在两个节点上，避免同节点双录制互相干扰。
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .then(
-                                    if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "floating") {
-                                        Modifier.liquidLayerBackdrop(liquidBackdrop)
-                                    } else Modifier
-                                )
-                        ) {
                         // 录制容器（v0.5.10.1 结构）：
                         // 液态玻璃开启时，只把【页面内容】录进 glassBackdrop。
                         // 胶囊必须放在本容器【之外】——否则 LayerBackdropNode.draw() 里
@@ -550,7 +532,6 @@ Scaffold(
                                 }
                             }
                         }
-                        }
                         // 悬浮胶囊 overlay：在录制容器之外（不污染录制层）、内容 Box 之内
                         // （采样坐标与录制容器同根，换算合法 → 玻璃真实折射、不黑、不闪退）
                         // beta27：会话详情页不显示悬浮导航栏（用户要求：点进对话就别再压那一条）
@@ -572,7 +553,6 @@ Scaffold(
                                     backdrop = glassBackdrop,
                                     miuixGlass = state.bottomBarStyle == "miuixglass",
                                     iosLiquid = state.bottomBarStyle == "liquid",
-                                    liquidBackdrop = liquidBackdrop,
                                     badgeIndex = navBadgeIndex
                                 )
                             }

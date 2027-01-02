@@ -32,7 +32,6 @@ import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.blur.Backdrop
-import com.kyant.backdrop.Backdrop as LiquidBackdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
@@ -131,7 +130,6 @@ fun LiquidNavBar(
     badgeIndex: Int? = null,
     miuixGlass: Boolean = false,
     iosLiquid: Boolean = false,
-    liquidBackdrop: LiquidBackdrop? = null,
 ) {
     if (items.isEmpty()) return
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -149,23 +147,22 @@ fun LiquidNavBar(
         )
         // 液态玻璃：Bionic 高折射档（ior 4.0 → 4.6，饱和 2.6，边宽 60）
         // 边缘会有明显透镜位移与色散，中间保持通透 —— 这才是"液滴"的观感
-        // 液态玻璃：glass 效果交给 Kyant0/AndroidLiquidGlass（Apache-2.0）的 Backdrop 库，
-        // 折射/色散/内阴影都在库里，本项目只排界面。官方 GlassNavigationBar 的档位
-        // 在真机上区分不出液态感，因此这一态不再走官方组件。
+        // 液态玻璃：走 miuix backdrop + 项目内 liquid/ 的 lens/vibrancy（Apache-2.0），
+        // 和历史那版能出效果的是同一条链路，不依赖已删除的旧高光 API。
         iosLiquid -> LiquidBottomBar(
             selectedTabIndex = selectedTabIndex,
             onTabSelected = onTabSelected,
             items = items,
-            backdrop = liquidBackdrop,
+            backdrop = if (glassEnabled) backdrop else null,
             navBottom = navBottom,
             badgeIndex = badgeIndex,
         )
-        // 悬浮：同样交给 Backdrop 库 —— 以模糊为主、透镜轻微，不加色散
+        // 悬浮：同一条链路，以模糊为主、透镜轻微，不加色散
         else -> LiquidBottomBar(
             selectedTabIndex = selectedTabIndex,
             onTabSelected = onTabSelected,
             items = items,
-            backdrop = liquidBackdrop,
+            backdrop = if (glassEnabled) backdrop else null,
             navBottom = navBottom,
             badgeIndex = badgeIndex,
             liquid = false,
