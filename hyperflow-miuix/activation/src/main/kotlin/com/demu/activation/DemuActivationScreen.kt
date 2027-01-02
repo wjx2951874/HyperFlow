@@ -1771,6 +1771,20 @@ private fun ClaimStep(
                             colors = ButtonDefaults.buttonColorsPrimary(),
                             enabled = !checking,
                         ) {
+                            // 核对中给个官方进度环：跟着按钮文字在同一行，尺寸压小，不抢视线。
+                            // 不用自绘的那个无限圈——粗细、圆头、转速都由官方默认值决定，省得又调一遍。
+                            if (checking) {
+                                CircularProgressIndicator(
+                                    progress = null,
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    size = 18.dp,
+                                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                                        foregroundColor = MiuixTheme.colorScheme.onPrimary,
+                                    ),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
                             Text(
                                 text = b.text.ifBlank {
                                     ActivationCopy.text(copy, if (checking) "btn_verifying" else "btn_verify")

@@ -255,7 +255,9 @@ object FanClaim {
                 license = json.optString("license").takeIf { it.isNotBlank() && it != "null" },
             )
         }
-        val status = json.optString("status").ifBlank { "unknown" }
+        // 闸门有些分支回的是 {"ok":false,"error":"unknown_code"}（键叫 error 不是 status），
+        // 只认 status 会把"码已失效"错报成"暂时核对不了"，所以两个键都看。
+        val status = json.optString("status").ifBlank { json.optString("error") }.ifBlank { "unknown" }
         val msg = when (status) {
             "code_not_found" -> "还没在评论区找到你的新留言。发完等几秒再点一次，记住要在 10 分钟内。"
             "already_used" -> "这次验证已经用掉了，重新点一次「激活」拿新的验证机会。"
@@ -304,8 +306,10 @@ object FanClaim {
                 // 网关（香港 caddy）到抓取节点走 Tailscale 直连，抖动时它自己最长要 12 秒
                 // 才判超时再回中继。客户端如果 10 秒就断，用户看到的是"核对服务不可用"，
                 // 其实服务下一秒就回来了。所以客户端要等得比网关久。
-                connectTimeout = 20_000
-                readTimeout = 30_000
+                // 连上香港 caddy 通常 200ms 内，8 秒建不起连接就是真断了，别让用户干等 20 秒。
+                // 读超时留 22 秒：闸门自己在算最多 5 秒，加上香港—上海那一跳，22 秒够用且不至于卡死。
+                connectTimeout = 8_000
+                readTimeout = 22_000
                 requestMethod = if (body == null) "GET" else "POST"
                 setRequestProperty("User-Agent", "DemuLightAlbum-fanclaim")
                 setRequestProperty("x-gate-key", GATE_KEY)
