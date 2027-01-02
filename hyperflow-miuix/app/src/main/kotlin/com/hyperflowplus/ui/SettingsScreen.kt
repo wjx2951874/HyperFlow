@@ -274,8 +274,8 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                 /* 不再一点直飞酷安：改成统一入口，进去按平台列（后台配哪个就显示哪个），
                  * 以后开 B 站、抖音不用重发版，入口名字也不用改。 */
                 ArrowPreference(
-                    title = "联系作者",
-                    summary = "酷安 @翰德姆 · 各平台都能找到我",
+                    title = "作者与反馈",
+                    summary = "提建议、看反馈进度、找到作者",
                     onClick = { MainHolder.onOpenContacts() }
                 )
                 /* beta35：上一轮我把"开源仓"理解成这一页，把许可声明删了 —— 删错了。
@@ -283,7 +283,7 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                  * 第三方库的许可声明必须留着，这是 Apache-2.0 等开源许可分发的硬要求。 */
                 ArrowPreference(
                     title = "致谢与许可",
-                    summary = "帮着挑毛病的人，和用到的开源项目",
+                    summary = "参与改进的贡献者名单，以及本项目使用的第三方开源许可",
                     onClick = { MainHolder.onOpenLicenses() }
                 )
                 ArrowPreference(
