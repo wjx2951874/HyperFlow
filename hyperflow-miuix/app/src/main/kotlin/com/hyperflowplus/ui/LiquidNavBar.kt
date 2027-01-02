@@ -43,10 +43,7 @@ fun BarBlurHost(enabled: Boolean, content: @Composable () -> Unit) {
     // 玻璃根因修复：backdrop 捕获整页内容，供悬浮胶囊折射（InstallerX/KernelSU 同源做法）；
     // blur 走 RenderEffect Android 12+ 即可用，lens 内部自行判断 shader 支持并降级
     val backdrop = if (enabled) {
-        rememberLayerBackdrop {
-            drawRect(surface)
-            drawContent()
-        }
+        rememberLayerBackdrop(backgroundColor = surface)
     } else {
         null
     }

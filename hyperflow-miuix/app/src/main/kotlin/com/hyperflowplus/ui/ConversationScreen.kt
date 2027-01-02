@@ -48,7 +48,7 @@ import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Sort
+import top.yukonga.miuix.kmp.icon.symbol.Sort
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Surface
@@ -380,7 +380,7 @@ fun ConversationTopBar(
                 renderInRootScaffold = true,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Sort,
+                    imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Sort),
                     contentDescription = "排序",
                     tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f)
                 )

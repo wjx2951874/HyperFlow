@@ -61,8 +61,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Close
+import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -1025,7 +1025,7 @@ private fun EnvItem(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    if (ok) MiuixIcons.Regular.Ok else MiuixIcons.Regular.Close,
+                    if (ok) rememberMiuixIcon(MiuixIcons.Symbol.Regular).Ok else rememberMiuixIcon(MiuixIcons.Symbol.Regular).Close,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
                     tint = Color.White

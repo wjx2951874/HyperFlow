@@ -61,8 +61,8 @@ import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.icon.extended.Filter
+import top.yukonga.miuix.kmp.icon.symbol.Sort
+import top.yukonga.miuix.kmp.icon.symbol.Filter
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.NavigationBar
@@ -303,10 +303,7 @@ fun HyperFlowApp() {
             // 底色再录内容（与 BarBlurHost 一致），任何采样区域都有白底，玻璃不再黑。
             // onDraw 是 DrawScope（非 @Composable）回调，色值先在 Composable 作用域取好再捕获。
             val glassSurface = MiuixTheme.colorScheme.surface
-            val glassBackdrop = rememberLayerBackdrop {
-                drawRect(glassSurface)
-                drawContent()
-            }
+            val glassBackdrop = rememberLayerBackdrop(backgroundColor = glassSurface)
 
             // 导航栏/悬浮胶囊的液态折射 backdrop 由 MainActivity 挂载（见上），不再用 BarBlurHost
             // 包内容页 —— 内容页盒子会卷入 backdrop 子树导致递归重绘崩溃。
@@ -406,7 +403,7 @@ fun HyperFlowApp() {
                                 renderInRootScaffold = true,
                             ) {
                                 top.yukonga.miuix.kmp.basic.Icon(
-                                    imageVector = MiuixIcons.Sort,
+                                    imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Sort),
                                     contentDescription = "排序"
                                 )
                             }
@@ -434,7 +431,7 @@ fun HyperFlowApp() {
                                 renderInRootScaffold = true,
                             ) {
                                 top.yukonga.miuix.kmp.basic.Icon(
-                                    imageVector = MiuixIcons.Filter,
+                                    imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Filter),
                                     contentDescription = "显示模式"
                                 )
                             }

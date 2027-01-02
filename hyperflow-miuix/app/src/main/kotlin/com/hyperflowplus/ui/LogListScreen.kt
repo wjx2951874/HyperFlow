@@ -20,9 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Share
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -144,7 +144,7 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 if (logs.isNotEmpty()) {
                     IconButton(onClick = { confirmDelAll = true }) {
                         Icon(
-                            MiuixIcons.Delete,
+                            rememberMiuixIcon(MiuixIcons.Symbol.Delete),
                             contentDescription = "删除全部",
                             tint = MiuixTheme.colorScheme.primary
                         )
@@ -200,14 +200,14 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         // 行内快捷操作：分享 / 删除（miuix IconButton）
                         IconButton(onClick = { shareFile(f) }) {
                             Icon(
-                                MiuixIcons.Share,
+                                rememberMiuixIcon(MiuixIcons.Symbol.Share),
                                 contentDescription = "分享",
                                 tint = MiuixTheme.colorScheme.primary
                             )
                         }
                         IconButton(onClick = { confirmDel = f }) {
                             Icon(
-                                MiuixIcons.Delete,
+                                rememberMiuixIcon(MiuixIcons.Symbol.Delete),
                                 contentDescription = "删除",
                                 tint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                             )
@@ -266,7 +266,7 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         colors = ButtonDefaults.buttonColorsPrimary(),
                         modifier = Modifier.weight(1f)
                     ) { Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(MiuixIcons.Share, null, tint = MiuixTheme.colorScheme.onPrimary, modifier = Modifier.height(16.dp))
+                        Icon(rememberMiuixIcon(MiuixIcons.Symbol.Share), null, tint = MiuixTheme.colorScheme.onPrimary, modifier = Modifier.height(16.dp))
                         Spacer(Modifier.width(6.dp)); Text("分享") } }
                     Spacer(Modifier.width(10.dp))
                     Button(
@@ -274,7 +274,7 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         colors = ButtonDefaults.buttonColors(),
                         modifier = Modifier.weight(1f)
                     ) { Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(MiuixIcons.Download, null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.height(16.dp))
+                        Icon(rememberMiuixIcon(MiuixIcons.Symbol.Download), null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.height(16.dp))
                         Spacer(Modifier.width(6.dp)); Text("下载") } }
                     Spacer(Modifier.width(10.dp))
                     Button(
@@ -282,7 +282,7 @@ fun LogListScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         colors = ButtonDefaults.buttonColors(),
                         modifier = Modifier.weight(1f)
                     ) { Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(MiuixIcons.Delete, null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.height(16.dp))
+                        Icon(rememberMiuixIcon(MiuixIcons.Symbol.Delete), null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.height(16.dp))
                         Spacer(Modifier.width(6.dp)); Text("删除") } }
                 }
             }

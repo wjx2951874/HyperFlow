@@ -16,7 +16,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 分组标题（设置/消息/首页分组用）；onTitleClick 非空时支持无反馈连点机关入口 */
@@ -39,12 +39,12 @@ fun GroupTitle(text: String, onTitleClick: (() -> Unit)? = null) {
     )
 }
 
-/** 统一 MIUI 返回箭头（V0.6.15）：MiuixIcons.Back，32dp 左上标准尺寸，所有二级页共用 */
+/** 统一 MIUI 返回箭头（V0.6.15）：rememberMiuixIcon(MiuixIcons.Symbol.Back)，32dp 左上标准尺寸，所有二级页共用 */
 @Composable
 fun MiuixBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(onClick = onClick, modifier = modifier) {
         Icon(
-            imageVector = MiuixIcons.Back,
+            imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Back),
             contentDescription = "返回",
             modifier = Modifier.size(32.dp)
         )

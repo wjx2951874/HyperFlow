@@ -119,7 +119,7 @@ fun SearchBarFake(
         label = label,
         leadingIcon = {
             Icon(
-                imageVector = MiuixIcons.Basic.Search,
+                imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Basic).Search,
                 contentDescription = "搜索",
                 modifier = Modifier
                     .size(44.dp)
@@ -181,7 +181,7 @@ fun SearchBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Basic.Search,
+                    imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Basic).Search,
                     contentDescription = "搜索",
                     modifier = Modifier
                         .size(44.dp)
@@ -197,7 +197,7 @@ fun SearchBar(
                     exit = fadeOut() + scaleOut(),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Basic.SearchCleanup,
+                        imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Basic).SearchCleanup,
                         tint = colorScheme.onSurface,
                         contentDescription = "清空",
                         modifier = Modifier
