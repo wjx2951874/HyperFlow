@@ -55,8 +55,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.basic.SearchCleanup
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 // ===== KSU 同款全屏搜索（V0.6.16.6）：SearchStatus 状态机 + 折叠假栏 + 展开搜索栏 + 覆盖层 =====
@@ -119,7 +119,7 @@ fun SearchBarFake(
         label = label,
         leadingIcon = {
             Icon(
-                imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Basic).Search,
+                imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Search,
                 contentDescription = "搜索",
                 modifier = Modifier
                     .size(44.dp)
@@ -181,7 +181,7 @@ fun SearchBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Basic).Search,
+                    imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Search,
                     contentDescription = "搜索",
                     modifier = Modifier
                         .size(44.dp)
@@ -197,7 +197,7 @@ fun SearchBar(
                     exit = fadeOut() + scaleOut(),
                 ) {
                     Icon(
-                        imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Basic).SearchCleanup,
+                        imageVector = rememberMiuixIcon(MiuixIcons.Symbol.Close,
                         tint = colorScheme.onSurface,
                         contentDescription = "清空",
                         modifier = Modifier
