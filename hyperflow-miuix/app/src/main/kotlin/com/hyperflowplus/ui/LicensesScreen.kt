@@ -1,9 +1,6 @@
 package com.hyperflowplus.ui
 
 import androidx.activity.compose.BackHandler
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.blur
-import top.yukonga.miuix.kmp.blur.drawBackdrop
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import android.graphics.Bitmap
@@ -20,6 +18,8 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -275,10 +275,10 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
  * 直链要能看见、能复制：用户说的是"给一个访问直链，也就是那个仓库内容的直链"，
  * 所以这里把它明文摆在卡片里，而不是只藏在一个按钮后面。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibDetailPage(lib: Lib, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var copied by remember(lib.name) { mutableStateOf(false) }
     var licExpanded by remember(lib.name) { mutableStateOf(false) }
     fun open(url: String) {
         if (url.isBlank()) return
@@ -289,39 +289,7 @@ private fun LibDetailPage(lib: Lib, onBack: () -> Unit) {
         title = "仓库详情",
         onBack = onBack,
         largeTitle = lib.name,
-        subtitle = "${lib.author} · ${lib.license}",
-        bottomBar = { bd ->
-            // 操作从卡片里挪到常量底部：一是不用滚到底才能点，二是这里能采样到
-            // KsuPage 的 backdrop，画出来才是真模糊，不是一块实色板。
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (copied) "已复制" else "复制直链",
-                    style = MiuixTheme.textStyles.body2,
-                    color = if (copied) MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    else MiuixTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable {
-                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("HyperFlow 仓库地址", lib.url))
-                            copied = true
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                )
-                GlassBarButton(
-                    text = "打开仓库",
-                    onClick = { open(lib.url) },
-                    backdrop = bd,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
+        subtitle = "${lib.author} · ${lib.license}"
     ) {
         // 说明 + 作者/许可证：从副标题和尾部提示挪进正文，页面不再到处是小字注释
         item(key = "d1") {
@@ -352,30 +320,27 @@ private fun LibDetailPage(lib: Lib, onBack: () -> Unit) {
                     .padding(horizontal = 12.dp)
             ) {
                 Column {
-                    // 直链明文摆着，点这一行就打开；复制做成无底色的文字操作
-                    Row(
-                        Modifier
+                    // 直链就是链接本身：点它打开，长按复制。
+                    // 不再在底部另挂"复制直链 / 打开仓库"两个按钮 —— 页面上已经摆着
+                    // 链接了，再放按钮等于同一件事说两遍。
+                    Text(
+                        lib.url,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { open(lib.url) }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            lib.url,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.primary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            Icons.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                            .combinedClickable(
+                                onClick = { open(lib.url) },
+                                onLongClick = {
+                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("HyperFlow 仓库地址", lib.url))
+                                    Toast.makeText(ctx, "仓库地址已复制", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                    )
                 }
             }
         }
@@ -447,35 +412,15 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
     }
     // 大标题直接放人名 —— 进来第一眼是"这是谁"，滑下去顶栏才收成"贡献详情"。
     // 原来两处都写"贡献详情"，整页看不出和哪个人有关，标题也没层次。
+    // 大标题就是人名，卡里不再重复写一遍名字。
+    // 平台的跳转靠这一行本身可点：左边平台名、右边灰色 UID，末尾一个小箭头当暗示 ——
+    // 不再额外挂按钮（用户的原话：页面上有链接就让人点，别再加一个按钮）。
+    val links = c.accounts
     KsuPage(
         title = "贡献详情",
         onBack = onBack,
         largeTitle = c.name,
-        // 平台账号放副标题，一行灰字就够，不必在卡里再排一排"平台名 + 账号"
-        subtitle = c.handle.ifBlank { null },
-        bottomBar = { bd ->
-            // 和仓库详情同一套：操作常驻底部、玻璃胶囊、采样本页页面层。
-            // 之前是在卡里排一行小字当入口，右边空一大片，也没有任何"能按"的暗示。
-            val links = c.accounts
-            if (links.isNotEmpty()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    links.forEach { a ->
-                        GlassBarButton(
-                            text = a.platform,
-                            onClick = { open(a.url) },
-                            backdrop = bd,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
+        subtitle = null
     ) {
         item(key = "who") {
             Card(
@@ -483,24 +428,62 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
             ) {
-                Row(
-                    Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    // spacedBy 只对真正渲染出来的子项生效：没头像时间距自动没有，
-                    // 不用再手写 Spacer 去猜要不要补空白
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    RemoteAvatar(url = ContributorsApi.avatarUrlOf(c), size = 56.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            c.name,
-                            style = MiuixTheme.textStyles.title3,
-                            color = MiuixTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        // 账号与主页动作都在副标题和底部操作条上，
-                        // 卡里只留"这人是谁"，不再叠一排小字入口
+                if (links.isEmpty()) {
+                    Text(
+                        c.handle,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    Column {
+                        links.forEachIndexed { i, a ->
+                            if (i > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
+                                )
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { open(a.url) }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                // 只有一个平台时才带头像；多个平台时头像会显得只属于第一行
+                                if (links.size == 1) {
+                                    RemoteAvatar(
+                                        url = ContributorsApi.avatarUrlOf(c),
+                                        size = 44.dp
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        a.platform,
+                                        style = MiuixTheme.textStyles.body1,
+                                        color = MiuixTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        a.displaySub(),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -683,41 +666,6 @@ private fun RemoteAvatar(url: String, size: Dp) {
     )
 }
 
-/**
- * 底部操作条上的玻璃按钮。
- *
- * 采样 [backdrop]（KsuPage 录制的页面层）后再压一层主题色，所以看到的是
- * "模糊的页面内容 + 半透明主色"，而不是一块实色块 —— 用户对"实色板"的定义是玻璃全无。
- */
-@Composable
-private fun GlassBarButton(
-    text: String,
-    onClick: () -> Unit,
-    backdrop: Backdrop,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(24.dp)
-    val container = MiuixTheme.colorScheme.primary
-    Box(
-        modifier = modifier
-            .height(48.dp)
-            .clip(shape)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = { blur(22.dp.toPx(), 22.dp.toPx()) },
-                onDrawSurface = { drawRect(container.copy(alpha = 0.72f)) },
-            )
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text,
-            style = MiuixTheme.textStyles.body1,
-            color = MiuixTheme.colorScheme.onPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-    }
-}
+/** 平台账号的显示写法：酷安存的是 `u/29830069`，页面上要的是「UID 29830069」 */
+private fun Account.displaySub(): String =
+    if (sub.startsWith("u/")) "UID " + sub.removePrefix("u/") else sub
