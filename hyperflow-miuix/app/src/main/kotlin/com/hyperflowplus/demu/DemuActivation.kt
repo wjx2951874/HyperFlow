@@ -66,15 +66,23 @@ object DemuActivation {
     fun agreedAt(context: Context): String? =
         prefs(context).getString(KEY_AGREED_AT, null)
 
-    fun hasAgreed(context: Context, version: String = AGREEMENT_VERSION): Boolean =
-        agreedVersion(context) == version
+    /**
+     * 同意过没有 = 当时存下的标记是否等于"当前这份文本"的标记。
+     *
+     * 标记是文本指纹（远程 hash，或内置那份的 hash），不是写死的版本号：
+     * 后台改一个字，指纹就变，用户下次进来自然要重读；没人改就一直有效。
+     * 写死版本号的坏处是：远程改了文本、本地版本号没变，旧同意会被当成新同意。
+     */
+    fun hasAgreed(context: Context): Boolean =
+        agreedVersion(context) == AgreementRemote.mark(context)
 
-    fun recordAgreement(context: Context, version: String = AGREEMENT_VERSION) {
+    fun recordAgreement(context: Context) {
+        val mark = AgreementRemote.mark(context)
         prefs(context).edit()
-            .putString(KEY_AGREED, version)
+            .putString(KEY_AGREED, mark)
             .putString(KEY_AGREED_AT, now())
             .apply()
-        event(context, "agreement_accept", mapOf("version" to version))
+        event(context, "agreement_accept", mapOf("version" to mark))
     }
 
     // ---------------------------------------------------------------- 激活

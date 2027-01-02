@@ -198,6 +198,14 @@ fun OnboardingScreen(state: HFState) {
     var showUidHelp by remember { mutableStateOf(false) }
     var showAgreement by remember { mutableStateOf(false) }
 
+    /* 一进引导页就把协议正文拉一次（失败静默）：
+       条款页点"同意"时存的是"当前这份文本"的指纹，先在后台把最新那份取到本地，判定才准。 */
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.hyperflowplus.demu.AgreementRemote.refresh(context)
+        }
+    }
+
     if (showAgreement) {
         // 引导流程里看协议只为同意：不给"撤回同意"（那时候还没有可撤的东西）
         // plain = 引导流程里不套玻璃顶栏：顶栏玻璃首帧无内容可采，会像"从右上角冒出来"

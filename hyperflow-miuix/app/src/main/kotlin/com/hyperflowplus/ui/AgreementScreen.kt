@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hyperflowplus.demu.AgreementDoc
+import com.hyperflowplus.demu.AgreementRemote
 import com.hyperflowplus.demu.HyperFlowAgreement
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -68,7 +69,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun AgreementScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    doc: AgreementDoc = HyperFlowAgreement.doc,
+    /** 显式传一份文本（测试/预览用）；不传就用"后台发的那份，或者内置的" */
+    docOverride: AgreementDoc? = null,
     /** 能不能撤回同意。引导页里看协议只是为了同意，还没同意就不该有"撤回"这个动作 */
     allowWithdraw: Boolean = true,
     /**
@@ -80,7 +82,19 @@ fun AgreementScreen(
     BackHandler { onBack() }
 
     val ctx = LocalContext.current
-    val agreed = remember { DemuActivation.hasAgreed(ctx) }
+    // 正文优先用后台发的那份；拉不到就用内置。拉失败不动已有缓存，页面上照样是完整协议
+    var remoteDoc by remember { mutableStateOf<AgreementDoc?>(null) }
+    LaunchedEffect(Unit) {
+        val d = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            AgreementRemote.refresh(ctx)
+        }
+        if (d != null) remoteDoc = d
+    }
+    val doc = docOverride ?: remoteDoc ?: AgreementRemote.current(ctx)
+    var agreed by remember { mutableStateOf(DemuActivation.hasAgreed(ctx)) }
+    /* 远程文本拉下来之后指纹可能变了（后台刚改过），这里跟着重算一次，
+       免得"已经同意过"的判断停在打开页面那一刻 */
+    LaunchedEffect(doc.version) { agreed = DemuActivation.hasAgreed(ctx) }
     /* 撤回同意的确认弹窗：用 ConfirmDialog（HyperDialog 系统覆盖层），
        和功能页关开关那些弹窗同一套外壳 —— 之前手写的遮罩卡片不是 MIUI X 的样子
        （beta128 用户实测截图指出）。危险动作用 confirmDanger 的红，倒计时交给 countdownSec。 */
