@@ -85,7 +85,9 @@ object FanClaim {
         return when (platform) {
             "coolapk" -> {
                 Regex("""/u/(\d+)""").find(v)?.groupValues?.get(1)
-                    ?: Regex("""(\d{5,})""").find(v)?.groupValues?.get(1)
+                    // 只有整串就是数字才算 UID。以前这里是「串里出现 5 位以上数字就抠出来」，
+                    // 结果昵称 sun2951874 被抠成 2951874 去查，必然查不到（用户截图里"没有查到2951874"）
+                    ?: Regex("""^(\d{5,})$""").find(v)?.groupValues?.get(1)
                     ?: v
             }
 
