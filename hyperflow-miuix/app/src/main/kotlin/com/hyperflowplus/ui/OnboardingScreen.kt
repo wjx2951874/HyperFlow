@@ -177,8 +177,9 @@ fun OnboardingScreen(state: HFState) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
 
-    /* 起点固定为欢迎页：只有"已激活"才直接收尾。
-     * 不能拿"已同意过协议"当前置条件 —— 覆盖安装会保留旧 prefs，一进来就跳到激活页。 */
+    /* 起点按「走到哪了」来定，不是每次都从欢迎页重来：
+     * 协议签过就直接落到激活页（用户：前面都走过了，别让他再走一遍），
+     * 没签过才回欢迎页让他从头看。 */
     var step by remember {
         mutableIntStateOf(
             /* 协议升级后，已激活用户也要先看一遍新版本再进主界面（9.1 承诺过） */
@@ -191,6 +192,11 @@ fun OnboardingScreen(state: HFState) {
                     DemuActivation.isActivated(context)) && !DemuActivation.hasAgreed(context) -> STEP_TERMS
                 com.demu.activation.DemuLicense.isActivated(context) ||
                     DemuActivation.isActivated(context) -> STEP_DONE
+                /* 协议签过了、只是还没激活完：功能页听过一遍就不用再听第二遍，
+                   退出再进来直接停在激活页，卡在哪一步就接着弄那一步。
+                   协议如果被后台改过，hasAgreed 会因为指纹不匹配变 false，这条就不成立，
+                   会老老实实回欢迎页重读新版本 —— 9.1 那份承诺靠这个兜住。 */
+                DemuActivation.hasAgreed(context) -> STEP_ACTIVATE
                 else -> STEP_WELCOME
             }
         )
