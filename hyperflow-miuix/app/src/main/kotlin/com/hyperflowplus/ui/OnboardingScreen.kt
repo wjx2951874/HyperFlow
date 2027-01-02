@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.hyperflowplus.BuildConfig
 import com.hyperflowplus.HFState
 import com.hyperflowplus.R
+import com.demu.activation.DemuActivationScreen
 import com.hyperflowplus.demu.DemuActivation
 import com.hyperflowplus.demu.HfSystemInfo
 import com.hyperflowplus.demu.HyperFlowAgreement
@@ -184,8 +185,12 @@ fun OnboardingScreen(state: HFState) {
             when {
                 /* 设置了「启动时显示引导」：从第一页整段放一遍，已激活的人到激活那一步会自动跳过 */
                 state.onboardingAlways -> STEP_WELCOME
-                DemuActivation.isActivated(context) && !DemuActivation.hasAgreed(context) -> STEP_TERMS
-                DemuActivation.isActivated(context) -> STEP_DONE
+                /* 新凭证（DemuLicense）与旧的本地记录都算「已激活」：
+                   老用户手里没有凭证，不能因为换了激活方式就把他们拦在门外 */
+                (com.demu.activation.DemuLicense.isActivated(context) ||
+                    DemuActivation.isActivated(context)) && !DemuActivation.hasAgreed(context) -> STEP_TERMS
+                com.demu.activation.DemuLicense.isActivated(context) ||
+                    DemuActivation.isActivated(context) -> STEP_DONE
                 else -> STEP_WELCOME
             }
         )
@@ -217,11 +222,49 @@ fun OnboardingScreen(state: HFState) {
         return
     }
 
+    /* 正式的激活页（Demu 激活库）整页接管：页面自己有 Scaffold、步骤条和底部按钮，
+       套进引导页外壳会和引导页自己的底部按钮打架，所以到这一步直接返回它，不再渲染引导页框架。 */
+    if (step == STEP_ACTIVATE &&
+        !(state.onboardingAlways && (com.demu.activation.DemuLicense.isActivated(context) ||
+            DemuActivation.isActivated(context)))
+    ) {
+        DemuActivationScreen(
+            device = android.os.Build.MODEL.orEmpty(),
+            android = "Android ${android.os.Build.VERSION.RELEASE}",
+            appName = "HyperFlow",
+            whyTitle = "为什么要求激活",
+            /* 默认文案是 Demu 轻册的（讲相册数据库），HyperFlow 必须讲自己的风险 */
+            whyText = "HyperFlow 通过 LSPosed 改动系统的互联与流转逻辑，装错版本、" +
+                "开错开关都可能让手机出问题。要求先激活，是希望把工具交到看得懂风险、" +
+                "愿意为自己设备负责的人手里，同时挡掉只想随手试一下、" +
+                "或者拿去二次打包转发的人。",
+            /* 协议入口留空：HyperFlow 的协议由自己的页面 + 后台远端文本负责，
+               库里再挂一份就是两套条款，判定和更新都会打架 */
+            agreement = null,
+            initialNickname = nick,
+            onActivate = { name, _ ->
+                /* 凭证已由库里存好，这里只把昵称回填到旧字段，
+                   激活状态页/设置页读的还是那几个字段，先不用改一大片 */
+                DemuActivation.activate(context, name, null)
+                DemuActivation.event(context, "activation_ok")
+                nick = name
+                step = STEP_DONE
+            },
+            onReport = { event, _ ->
+                DemuActivation.event(context, event)
+            },
+        )
+        return
+    }
+
     /** 进主界面：没有激活一律退回激活步骤，不做"跳过" */
     fun finish() {
         /* 兜底闸门：从没激活过的人，走到完成页也进不去主界面 —— 不管是从哪条路径过来的 */
         // canSkipActivation = 曾经激活过、且没被"取消激活/撤回同意"打回
-        if (!DemuActivation.isActivated(context) && !DemuActivation.canSkipActivation(context)) {
+        if (!com.demu.activation.DemuLicense.isActivated(context) &&
+            !DemuActivation.isActivated(context) &&
+            !DemuActivation.canSkipActivation(context)
+        ) {
             step = STEP_ACTIVATE
             message = if (DemuActivation.mustReactivate(context))
                 "这台机器取消过激活或撤回过同意，需要重新激活"
@@ -240,7 +283,10 @@ fun OnboardingScreen(state: HFState) {
      * 从没激活过的调用进来，一律打回激活页并留痕。
      */
     fun skipActivation() {
-        if (!DemuActivation.isActivated(context) && !DemuActivation.canSkipActivation(context)) {
+        if (!com.demu.activation.DemuLicense.isActivated(context) &&
+            !DemuActivation.isActivated(context) &&
+            !DemuActivation.canSkipActivation(context)
+        ) {
             DemuActivation.event(context, "activation_skip_denied")
             step = STEP_ACTIVATE
             message = if (DemuActivation.mustReactivate(context))
