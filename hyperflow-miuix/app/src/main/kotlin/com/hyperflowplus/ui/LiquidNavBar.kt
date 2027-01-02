@@ -160,14 +160,15 @@ fun LiquidNavBar(
             navBottom = navBottom,
             badgeIndex = badgeIndex,
         )
-        // 悬浮：高光档 + 加厚投影，采样 backdrop 做真模糊 —— 看得出整条胶囊浮在页面上
-        else -> GlassBar(
-            selectedTabIndex, onTabSelected, items,
-            backdrop = if (glassEnabled) backdrop else null,
-            badgeIndex = badgeIndex,
+        // 悬浮：同样交给 Backdrop 库 —— 以模糊为主、透镜轻微，不加色散
+        else -> LiquidBottomBar(
+            selectedTabIndex = selectedTabIndex,
+            onTabSelected = onTabSelected,
+            items = items,
+            backdrop = liquidBackdrop,
             navBottom = navBottom,
-            style = GlassStyles.CommonMediumRegularHighLight,
-            shadow = GlassShadows.High,
+            badgeIndex = badgeIndex,
+            liquid = false,
         )
     }
 }

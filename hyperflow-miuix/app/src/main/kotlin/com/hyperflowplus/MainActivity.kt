@@ -523,9 +523,9 @@ Scaffold(
                                     MainHolder.scrollTick
                                 }
                                 .layerBackdrop(glassBackdrop)   // 始终挂载：设置页玻璃下拉弹层也要采样页面内容
-                                // 液态玻璃态：同一内容再录给 Backdrop 库（只在用到时挂，避免常态双录）
+                                // 悬浮 / 液态两态：同一内容再录给 Backdrop 库（只在用到时挂，避免常态双录）
                                 .then(
-                                    if (state.bottomBarStyle == "liquid") {
+                                    if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "floating") {
                                         Modifier.liquidLayerBackdrop(liquidBackdrop)
                                     } else Modifier
                                 )

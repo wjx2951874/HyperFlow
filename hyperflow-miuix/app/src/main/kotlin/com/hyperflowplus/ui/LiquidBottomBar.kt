@@ -67,6 +67,9 @@ fun LiquidBottomBar(
     backdrop: Backdrop?,
     navBottom: Dp,
     badgeIndex: Int? = null,
+    // true = 液态玻璃（强折射 + 色散 + 玻璃滴指示器）
+    // false = 悬浮（模糊为主、轻微透镜，指示器为薄玻璃片）
+    liquid: Boolean = true,
 ) {
     if (items.isEmpty()) return
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
@@ -76,9 +79,9 @@ fun LiquidBottomBar(
     val capsule = RoundedCornerShape(percent = 50)
     val density = LocalDensity.current
 
-    val blurPx = with(density) { 8.dp.toPx() }
-    val lensHeight = with(density) { 24.dp.toPx() }
-    val lensAmount = with(density) { 24.dp.toPx() }
+    val blurPx = with(density) { (if (liquid) 8.dp else 16.dp).toPx() }
+    val lensHeight = with(density) { (if (liquid) 24.dp else 9.dp).toPx() }
+    val lensAmount = with(density) { (if (liquid) 24.dp else 7.dp).toPx() }
     val dotLensHeight = with(density) { 10.dp.toPx() }
     val dotLensAmount = with(density) { 12.dp.toPx() }
     val surfaceTint = if (dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.12f)
@@ -107,8 +110,8 @@ fun LiquidBottomBar(
                         lens(
                             refractionHeight = lensHeight,
                             refractionAmount = lensAmount,
-                            depthEffect = true,
-                            chromaticAberration = true,
+                            depthEffect = liquid,
+                            chromaticAberration = liquid,
                         )
                     },
                     onDrawSurface = { drawRect(surfaceTint) },
@@ -138,11 +141,15 @@ fun LiquidBottomBar(
                         backdrop = backdrop,
                         shape = { dotShape },
                         effects = {
-                            lens(
-                                refractionHeight = dotLensHeight,
-                                refractionAmount = dotLensAmount,
-                                chromaticAberration = true,
-                            )
+                            if (liquid) {
+                                lens(
+                                    refractionHeight = dotLensHeight,
+                                    refractionAmount = dotLensAmount,
+                                    chromaticAberration = true,
+                                )
+                            } else {
+                                blur(with(density) { 6.dp.toPx() })
+                            }
                         },
                         innerShadow = {
                             InnerShadow(
