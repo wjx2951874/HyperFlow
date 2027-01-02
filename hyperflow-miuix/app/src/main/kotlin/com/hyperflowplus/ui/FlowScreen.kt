@@ -209,22 +209,25 @@ fun FlowScreen(state: HFState, modifier: Modifier = Modifier) {
             onConfirm = { state.set("silent_auth", true); pendingToggle = null },
             onDismiss = { pendingToggle = null }
         )
-        // 关闭 App 内消息：第一层=勾选框（勾选才清空本地数据）+ 蓝色"继续"；
-        // 勾选后点继续 → 第二层"确定删除/保留数据"二次确认
+        // 关闭 App 内消息：第一层=勾选框 + 左白"继续" / 右蓝"取消"。
+        // 正文跟着勾选状态走 —— 不勾就说"历史记录保留"，勾了就说"不再保留"，
+        // 不让用户自己去从复选框上反推后果。勾选后点继续 → 第二层二次确认。
         "archive_off" -> ConfirmDialog(
             show = true,
-            
             title = "关闭 App 内消息？",
-            content = "关闭后消息页不再显示流转短信。本地保存的历史记录默认保留，重新开启后仍可查看。",
+            content = "关闭后消息页不再显示流转短信，本地保存的历史记录会保留，重新开启后还能看到。",
+            contentChecked = "关闭后消息页不再显示流转短信，本地保存的历史记录会一起清除，不再保留。",
             checkboxText = "同时清除本地保存的历史记录（删除后不可恢复）",
-            singleConfirmText = "继续",
-            onCheckedConfirm = { del ->
+            cancelText = "继续",
+            confirmText = "取消",
+            onCancelChecked = { del ->
                 if (del) pendingToggle = "archive_del"
                 else {
                     state.set(Config.KEY_ARCHIVE_APP, false)
                     pendingToggle = null
                 }
             },
+            onConfirm = { pendingToggle = null },
             onDismiss = { pendingToggle = null }
         )
         // 第二层：左白"确定删除"（关闭+清空）/ 右蓝"保留数据"（只关闭，保留本地）

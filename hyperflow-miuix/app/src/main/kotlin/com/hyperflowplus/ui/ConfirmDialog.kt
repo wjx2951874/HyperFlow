@@ -48,6 +48,11 @@ fun ConfirmDialog(
     confirmText: String = "确定",
     countdownSec: Int = 0,
     checkboxText: String? = null,
+    /**
+     * 勾选后的正文。给了它，正文就会跟着勾选状态变 —— 关闭类弹窗里"保留/不再保留"
+     * 这种话不能靠用户自己从复选框上反推，得直接写清楚。
+     */
+    contentChecked: String? = null,
     singleConfirmText: String? = null,
     // v0.5.13：删除类确认按钮用 MIUI 危险红（error 色），其余保持 HyperOS 蓝
     confirmDanger: Boolean = false,
@@ -59,7 +64,9 @@ fun ConfirmDialog(
     onConfirm: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onCancel: () -> Unit = onDismiss,
-    onCheckedConfirm: ((Boolean) -> Unit)? = null
+    onCheckedConfirm: ((Boolean) -> Unit)? = null,
+    /** 左按钮也需要知道勾没勾时用它（例如"继续"要不要连带清空） */
+    onCancelChecked: ((Boolean) -> Unit)? = null
 ) {
     var count by remember(show, countdownSec) { mutableIntStateOf(countdownSec) }
     var checked by remember(show) { mutableStateOf(false) }
@@ -98,9 +105,10 @@ fun ConfirmDialog(
         ButtonDefaults.buttonColorsPrimary()
     }
     val cancelColors = ButtonDefaults.buttonColors()
+    val shownContent = if (checked && contentChecked != null) contentChecked else content
     HyperDialog(
         title = title,
-        summary = content,
+        summary = shownContent,
         show = show,
         bottomInset = bottomInset,
         onDismiss = { onDismiss() }
@@ -143,7 +151,7 @@ fun ConfirmDialog(
         } else {
             Row(Modifier.fillMaxWidth()) {
                 Button(
-                    onClick = { onCancel() },
+                    onClick = { if (onCancelChecked != null) onCancelChecked(checked) else onCancel() },
                     colors = cancelColors,
                     modifier = Modifier.weight(1f)
                 ) {

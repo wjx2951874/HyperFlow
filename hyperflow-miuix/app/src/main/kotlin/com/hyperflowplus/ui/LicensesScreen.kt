@@ -473,7 +473,7 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                                 // 头像跟着主行（昵称那一行），其余平台行不带
                                 if (i == 0) {
                                     RemoteAvatar(
-                                        url = ContributorsApi.avatarUrlOf(c),
+                                        urls = ContributorsApi.avatarCandidates(c),
                                         size = 48.dp
                                     )
                                 }
@@ -629,7 +629,7 @@ private fun ContributorRow(c: Contributor, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        RemoteAvatar(url = ContributorsApi.avatarUrlOf(c), size = 36.dp)
+        RemoteAvatar(urls = ContributorsApi.avatarCandidates(c), size = 36.dp)
         Column(Modifier.weight(1f)) {
             Text(
                 c.name,
@@ -665,12 +665,16 @@ private fun ContributorRow(c: Contributor, onClick: () -> Unit) {
  * 布局自己收起来，不靠占位符撑场面。
  */
 @Composable
-private fun RemoteAvatar(url: String, size: Dp) {
-    var bmp by remember(url) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(url) {
-        if (url.isNotBlank()) {
+private fun RemoteAvatar(urls: List<String>, size: Dp) {
+    val key = urls.firstOrNull { it.isNotBlank() } ?: ""
+    var bmp by remember(key) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(key) {
+        if (key.isNotBlank()) {
             bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                ContributorsApi.loadAvatarCached(url)
+                // 依次试候选地址：某个尺寸的文件不存在就换下一个，别整块留空
+                urls.firstNotNullOfOrNull { u ->
+                    u.takeIf { it.isNotBlank() }?.let { ContributorsApi.loadAvatarCached(it) }
+                }
             }
         }
     }

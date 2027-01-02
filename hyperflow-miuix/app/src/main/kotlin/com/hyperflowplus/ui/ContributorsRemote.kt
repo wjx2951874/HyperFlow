@@ -229,6 +229,26 @@ object ContributorsApi {
      * 这台服务器被酷安 CDN 拦了（返回 567），但手机网络访问这个域名是通的，
      * 所以放在客户端算、客户端下，拿不到再退回名字首字。
      */
+    /**
+     * 头像候选地址，按优先级排。
+     *
+     * 酷安同一用户有好几种尺寸文件（`_avatar_big` / `_avatar_512` / `_avatar`），
+     * 有的账号只存在其中一两个 —— 名单里第一个人 `_avatar_big` 取不到就是这样，
+     * 别的三个人恰好都有。所以不赌单一地址，按顺序试到拿到为止。
+     */
+    fun avatarCandidates(c: Contributor): List<String> = buildList {
+        if (c.avatar.isNotBlank()) add(c.avatar)
+        if (c.github.isNotBlank()) add("https://github.com/${c.github.trim()}.png?size=140")
+        if (c.coolapk.isNotBlank()) {
+            val base = coolapkAvatarBase(c.coolapk)
+            if (base.isNotEmpty()) {
+                add("${base}_avatar_big.jpg")
+                add("${base}_avatar_512.jpg")
+                add("${base}_avatar.jpg")
+            }
+        }
+    }
+
     fun avatarUrlOf(c: Contributor): String {
         if (c.avatar.isNotBlank()) return c.avatar
         if (c.github.isNotBlank()) return "https://github.com/${c.github.trim()}.png?size=140"
@@ -236,13 +256,20 @@ object ContributorsApi {
         return ""
     }
 
-    /** 酷安 UID → 头像地址 */
+    /** 酷安 UID → 头像地址（默认大图） */
     fun coolapkAvatar(uid: String): String {
+        val base = coolapkAvatarBase(uid)
+        return if (base.isEmpty()) "" else "${base}_avatar_big.jpg"
+    }
+
+    /** 酷安 UID → 头像路径前缀，不含尺寸后缀 */
+    fun coolapkAvatarBase(uid: String): String {
         val digits = uid.trim().filter { it.isDigit() }
         if (digits.isEmpty()) return ""
         val p = digits.padStart(8, '0')
+        if (p.length != 8) return ""
         val path = "0${p.substring(0, 2)}/${p.substring(2, 4)}/${p.substring(4, 6)}/${p.substring(6, 8)}"
-        return "https://avatar.coolapk.com/data/${path}_avatar_big.jpg"
+        return "https://avatar.coolapk.com/data/$path"
     }
 
     /** 进程内头像缓存：滚出屏再滚回来不重复下载 */
@@ -264,8 +291,8 @@ object ContributorsApi {
         var conn: HttpURLConnection? = null
         return runCatching {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5000
-                readTimeout = 6000
+                connectTimeout = 3000
+                readTimeout = 3500
                 // 酷安/CDN 会看 Referer，带上主页更像"从酷安打开的"
                 setRequestProperty("Referer", "https://www.coolapk.com/")
                 setRequestProperty(
