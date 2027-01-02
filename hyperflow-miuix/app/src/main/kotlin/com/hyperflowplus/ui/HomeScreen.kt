@@ -427,7 +427,7 @@ echo ==END""") }.getOrNull()
             }
         }
         // V0.6.15：去除环境卡上方的黄色小字提示（引导统一放检测详情"去解决"里，更完整）
-        // ===== 环境检测（三态，v0.5.13：InstallerX MiuixHomePage 同款长方体状态卡） =====
+        // ===== 环境检测（三态：无 Root / 部分就绪 / 全部就绪，卡面与站内其它卡片一致） =====
         // ① 无 Root：红色长方体卡（其余项无 root 也查不到）
         // ② 全部就绪：绿色长方体卡（点击弹 6 项详情）
         // ③ 部分未就绪：黄色长方体卡 + "查看更多" → 弹窗红标未成功项 + "去解决" → 步骤弹窗
@@ -1026,10 +1026,11 @@ private fun StatusBadge3(level: Int, size: androidx.compose.ui.unit.Dp = 20.dp) 
 }
 
 /**
- * 首页环境状态大卡（v0.5.13：InstallerX MiuixHomePage 原封不动抄）：
- * 浅色长方体（绿/黄/红三态）+ 右下角 170dp 半透明大圆环图标（offset(50,38) 同款）+
- * 20sp SemiBold 标题 + 14sp Medium 副文案（0.8 alpha）+ 点击反馈（PressFeedbackType.Tilt）。
- * 图标为 Google Material Icons Rounded 圆环家族（CheckCircleOutline / ErrorOutline）。
+ * 首页环境状态卡（1.2.0-beta88 重写）：
+ * 之前这块是照 InstallerX Revived 的 MiuixHomePage 做的（整块彩色卡 + 右下角压印大图标 +
+ * Tilt 按压），那是 GPL-3.0 代码的改编，和仓库闭源发布冲突，这里整块换成自己的结构：
+ * 与站内其它卡片一致的圆角卡面 + 左侧圆形状态徽记 + 两行文字 + 右侧箭头。
+ * 彩色只出现在徽记的底与图标上，不再整块着色，页面观感因此统一。
  */
 @Composable
 private fun HomeStatusCard(
@@ -1040,44 +1041,54 @@ private fun HomeStatusCard(
     desc: String,
     onClick: () -> Unit
 ) {
-    val textContentColor = if (containerColor.luminance() < 0.5f) Color(0xFFFAFAFA) else Color(0xFF1A1A1A)
+    val cardColor = MiuixTheme.colorScheme.surfaceContainer
+    val textColor = MiuixTheme.colorScheme.onSurface
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(color = containerColor),
+        colors = CardDefaults.defaultColors(color = cardColor),
         onClick = onClick,
-        pressFeedbackType = PressFeedbackType.Tilt,
         showIndication = true
     ) {
-        // V0.7：骨架照 Demu 录屏项目 StatusCard —— 卡片压到 110dp 高度内，
-        // 大图标缩到 110dp 只从右下角"压印"出来一部分，标题/副标题两行靠上，
-        // 右侧留 96dp 避开图标，整体矮而饱满（原先 170dp 图标 + 36dp 空隙 + 第三行显得空）
-        Box(modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp)) {
-            Icon(
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 27.dp, y = 31.dp)
-                    .size(110.dp),
-                imageVector = bgIcon,
-                tint = iconColor.copy(alpha = 0.85f),
-                contentDescription = null
-            )
-            Column(
-                modifier = Modifier.padding(start = 18.dp, top = 16.dp, end = 104.dp, bottom = 16.dp),
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(containerColor),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    title,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = textContentColor
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    desc,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = textContentColor.copy(alpha = 0.75f)
+                Icon(
+                    imageVector = bgIcon,
+                    tint = iconColor,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
                 )
             }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    desc,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = textColor.copy(alpha = 0.6f)
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowRight,
+                tint = textColor.copy(alpha = 0.35f),
+                contentDescription = null,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
