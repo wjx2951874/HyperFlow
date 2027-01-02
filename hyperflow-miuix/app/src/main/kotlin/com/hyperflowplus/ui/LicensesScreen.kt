@@ -167,7 +167,6 @@ private val LIBS = listOf(
 fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf<Lib?>(null) }
-    var proposing by remember { mutableStateOf(false) }
     var selectedPerson by remember { mutableStateOf<Contributor?>(null) }
     // 名单远端拉，不烧进包；拉不到退缓存
     var people by remember { mutableStateOf<List<Contributor>>(emptyList()) }
@@ -198,10 +197,7 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
      * 不拦的话会一路弹到设置页。 */
     val person = selectedPerson
     val lib = selected
-    if (proposing) {
-        BackHandler { proposing = false }
-        ProposePage(onBack = { proposing = false })
-    } else if (person != null) {
+    if (person != null) {
         BackHandler { selectedPerson = null }
         ContributorDetailPage(person, onBack = { selectedPerson = null })
     } else if (lib != null) {
@@ -264,7 +260,10 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
 
-        // 让看名单的人也有路可走：直接写、直接提交，不用自己组织一段话去私信。
+        // 下半部分：用到的开源库
+        item(key = "group") { SmallTitle("用到的仓库") }
+        /* 反馈入口放在这儿而不是致谢页：致谢页是给"被感谢的人"看的，
+           提建议是用户自己的动作，跟"联系作者"是同一件事的两条路 */
         item(key = "propose") {
             Card(
                 Modifier
@@ -272,15 +271,26 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     .padding(horizontal = 12.dp)
             ) {
                 ArrowPreference(
-                    title = "我也想提个建议",
-                    summary = "功能想法、用着别扭的地方，都能提",
-                    onClick = { proposing = true }
+                    title = "提个建议",
+                    summary = "功能想法、用着别扭的地方；采纳后会记进致谢名单",
+                    onClick = onOpenPropose
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 16.dp),
+                    thickness = 0.5.dp,
+                    color = MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.7f)
+                )
+                ArrowPreference(
+                    title = "我提过的",
+                    summary = "看进度、看回复，也能再补一条",
+                    onClick = {
+                        MainHolder.proposeStartMine = true
+                        onOpenPropose()
+                    }
                 )
             }
         }
 
-        // 下半部分：用到的开源库
-        item(key = "group") { SmallTitle("用到的仓库") }
         item(key = "list") {
             Card(
                 Modifier
@@ -780,7 +790,7 @@ private fun AppIcon(pkg: String?, size: Dp) {
  * 运行状态，够定位问题就行；页面上把"会带什么"写清楚，不偷偷传。
  */
 @Composable
-private fun ProposePage(onBack: () -> Unit) {
+fun ProposePage(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val act = com.hyperflowplus.demu.DemuActivation
@@ -793,7 +803,7 @@ private fun ProposePage(onBack: () -> Unit) {
     /* 页内两态：填新的 / 看我提过的。
        不另开路由 —— 这条路只有这一个分叉，多一个 Route 要在三处文件登记，
        而"看完记录接着再提一条"本来就是在同一个页面里来回。 */
-    var view by remember { mutableStateOf("form") }
+    var view by remember { mutableStateOf(if (MainHolder.proposeStartMine) "mine" else "form") }
     var mine by remember { mutableStateOf<List<MyFeedback>>(emptyList()) }
     var mineLoading by remember { mutableStateOf(false) }
     var mineLoaded by remember { mutableStateOf(false) }
@@ -818,6 +828,12 @@ private fun ProposePage(onBack: () -> Unit) {
             mineLoading = false
             mineLoaded = true
         }
+    }
+
+    // 从「我提过的」进来的，进页就把记录拉下来，同时把标记复位（别影响下次）
+    LaunchedEffect(Unit) {
+        MainHolder.proposeStartMine = false
+        if (view == "mine") loadMine()
     }
 
     fun submit() {
@@ -1333,7 +1349,7 @@ private fun ChannelRow(ch: FeedbackChannel, onClick: () -> Unit) {
  * "到底该点哪个"的偏心入口；这里统一成一个列表，加平台只改后台。
  */
 @Composable
-fun ContactsScreen(onBack: () -> Unit) {
+fun ContactsScreen(onBack: () -> Unit, onOpenPropose: () -> Unit = {}) {
     val ctx = LocalContext.current
     val channels = remember { ContributorsApi.channels(ctx) }
     // 作者头像：酷安头像按 UID 拼，几个尺寸都试一遍；全挂就用 GitHub 头像兜底
@@ -1347,10 +1363,10 @@ fun ContactsScreen(onBack: () -> Unit) {
         )
     }
     KsuPage(
-        title = "联系作者",
+        title = "联系作者与反馈",
         onBack = onBack,
-        largeTitle = "联系作者",
-        subtitle = "有问题、有想法，随便挑一个渠道"
+        largeTitle = "联系作者与反馈",
+        subtitle = "想反馈就照着提，想找我挑一个渠道"
     ) {
         /* 作者卡：头像和昵称都放大（以前这里只剩一行灰字，
            头像早没了 —— 酷安那几条反而是小的，主次反了） */
@@ -1417,7 +1433,7 @@ fun ContactsScreen(onBack: () -> Unit) {
         }
         item(key = "tip") {
             Text(
-                "列表会跟着开的新平台变，这里看到的永远是最新的。\n" +
+                "渠道列表跟着后台变，这里看到的永远是最新的。\n" +
                     "反馈被采纳并做进版本后，会把你的名字记进「致谢与许可」。",
                 style = MiuixTheme.textStyles.footnote1,
                 lineHeight = 17.sp,

@@ -328,6 +328,9 @@ object MainHolder {
     var onOpenLicenses: () -> Unit = {}
     var onOpenAgreement: () -> Unit = {}
     var onOpenContacts: () -> Unit = {}
+    var onOpenPropose: () -> Unit = {}
+    /** 进提建议页时直接落在"我的反馈"（联系页里那行「我提过的」用的） */
+    var proposeStartMine by androidx.compose.runtime.mutableStateOf(false)
     var onOpenLogs: () -> Unit = {}
     var onOpenTheme: () -> Unit = {}
     var onReopenOnboarding: () -> Unit = {}

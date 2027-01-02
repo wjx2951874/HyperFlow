@@ -23,6 +23,7 @@ import com.hyperflowplus.ui.EnvCheckScreen
 import com.hyperflowplus.ui.ActivationStatusScreen
 import com.hyperflowplus.ui.AgreementScreen
 import com.hyperflowplus.ui.ContactsScreen
+import com.hyperflowplus.ui.ProposePage
 import com.hyperflowplus.ui.LicensesScreen
 import com.hyperflowplus.ui.LogListScreen
 import com.hyperflowplus.ui.ThemeSettingsScreen
@@ -119,7 +120,13 @@ fun AppNavigation() {
                     LicensesScreen(onBack = { navigator.pop() })
                 }
                 entry<Route.Contacts>(swipeDismiss = swipeBackDirection) {
-                    ContactsScreen(onBack = { navigator.pop() })
+                    ContactsScreen(
+                        onBack = { navigator.pop() },
+                        onOpenPropose = { navigator.push(Route.Propose) }
+                    )
+                }
+                entry<Route.Propose>(swipeDismiss = swipeBackDirection) {
+                    ProposePage(onBack = { navigator.pop() })
                 }
                 entry<Route.Agreement>(swipeDismiss = swipeBackDirection) {
                     AgreementScreen(onBack = { navigator.pop() })

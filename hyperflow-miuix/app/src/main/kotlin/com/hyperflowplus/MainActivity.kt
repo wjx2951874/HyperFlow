@@ -158,6 +158,7 @@ fun HyperFlowApp() {
             MainHolder.onOpenLicenses = { navigator.push(Route.Licenses) }
             MainHolder.onOpenAgreement = { navigator.push(Route.Agreement) }
             MainHolder.onOpenContacts = { navigator.push(Route.Contacts) }
+            MainHolder.onOpenPropose = { navigator.push(Route.Propose) }
             MainHolder.onOpenLogs = { navigator.push(Route.Logs) }
             MainHolder.onOpenTheme = { navigator.push(Route.Theme) }
             MainHolder.onReopenOnboarding = { state.showOnboarding = true }
