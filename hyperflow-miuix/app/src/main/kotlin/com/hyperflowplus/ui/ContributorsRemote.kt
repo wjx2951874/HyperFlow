@@ -100,6 +100,12 @@ object ContributorsApi {
             url = "https://www.coolapk.com/u/1307807",
             contributions = listOf(
                 Contribution(
+                    version = "v1.0.1",
+                    text = "其「互联不互通」模块在正式版阶段作为项目参考（v1.0.1 酷安发布动态已点名致谢）",
+                    fixedVersion = "",
+                    state = "done",
+                ),
+                Contribution(
                     version = "v1.1.0",
                     text = "提议并协助做了解锁时的来电流转：支持 VoIP 的设备可直接接听，不支持的自动降级成卡片通知",
                     fixedVersion = "v1.1.0",
@@ -114,6 +120,12 @@ object ContributorsApi {
             avatar = "",
             url = "https://www.coolapk.com/u/2829150",
             contributions = listOf(
+                Contribution(
+                    version = "v1.0.1",
+                    text = "其「双开通知桥」模块在正式版阶段作为项目参考（v1.0.1 酷安发布动态已点名致谢）",
+                    fixedVersion = "",
+                    state = "done",
+                ),
                 Contribution(
                     version = "v1.1.0",
                     text = "反馈双开通知流转会连带拉起主应用：用其他设备拉分身通知时会同时拉起两个微信、主微信压在上层",
