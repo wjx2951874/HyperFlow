@@ -202,9 +202,13 @@ fun OnboardingScreen(state: HFState) {
     /** 进主界面：没有激活一律退回激活步骤，不做"跳过" */
     fun finish() {
         /* 兜底闸门：从没激活过的人，走到完成页也进不去主界面 —— 不管是从哪条路径过来的 */
-        if (!DemuActivation.isActivated(context) && !DemuActivation.everActivated(context)) {
+        // canSkipActivation = 曾经激活过、且没被"取消激活/撤回同意"打回
+        if (!DemuActivation.isActivated(context) && !DemuActivation.canSkipActivation(context)) {
             step = STEP_ACTIVATE
-            message = "本机没有激活记录，需要先完成激活"
+            message = if (DemuActivation.mustReactivate(context))
+                "这台机器取消过激活或撤回过同意，需要重新激活"
+            else
+                "本机没有激活记录，需要先完成激活"
             return
         }
         state.markFirstRunDone()
@@ -218,10 +222,13 @@ fun OnboardingScreen(state: HFState) {
      * 从没激活过的调用进来，一律打回激活页并留痕。
      */
     fun skipActivation() {
-        if (!DemuActivation.isActivated(context) && !DemuActivation.everActivated(context)) {
+        if (!DemuActivation.isActivated(context) && !DemuActivation.canSkipActivation(context)) {
             DemuActivation.event(context, "activation_skip_denied")
             step = STEP_ACTIVATE
-            message = "本机没有激活记录，需要先完成激活"
+            message = if (DemuActivation.mustReactivate(context))
+                "这台机器取消过激活或撤回过同意，需要重新激活"
+            else
+                "本机没有激活记录，需要先完成激活"
             return
         }
         DemuActivation.logEvent(context, "skip_activation", "用旧激活记录跳过激活", "未绑定账号")
@@ -390,8 +397,9 @@ fun OnboardingScreen(state: HFState) {
                             DemuActivation.event(context, "activation_open_author")
                             runCatching { uriHandler.openUri(DemuActivation.AUTHOR_COOLAPK) }
                         },
+                        // 跳过口只留给"老用户重装"；取消/撤回过的机器不给这个口子
                         onSkip = if (DemuActivation.isActivated(context) ||
-                            DemuActivation.everActivated(context)
+                            DemuActivation.canSkipActivation(context)
                         ) ({ skipActivation() }) else null,
                     )
 

@@ -42,6 +42,9 @@ object DemuActivation {
     private const val KEY_AGREED = "agreement_version"
     private const val KEY_AGREED_AT = "agreement_at"
     private const val KEY_PENDING = "activation_pending"
+    /* 取消激活/撤回之后置 true：引导页不再允许"曾经激活过就跳过"，
+       必须重新走一遍激活（用户定的口径：取消了就得重新激活）。 */
+    private const val KEY_FORCE_REACTIVATE = "force_reactivate"
     private const val KEY_LAST_REPORT = "last_report_at"
 
     /** 协议版本；改协议正文时同步 +1，用户会被重新要求同意。 */
@@ -58,6 +61,10 @@ object DemuActivation {
 
     fun agreedVersion(context: Context): String? =
         prefs(context).getString(KEY_AGREED, null)
+
+    /** 当时同意的时间；没有就为空 */
+    fun agreedAt(context: Context): String? =
+        prefs(context).getString(KEY_AGREED_AT, null)
 
     fun hasAgreed(context: Context, version: String = AGREEMENT_VERSION): Boolean =
         agreedVersion(context) == version
@@ -94,6 +101,7 @@ object DemuActivation {
                 if (digits != null) putString(KEY_UID, digits) else remove(KEY_UID)
             }
             .putString(KEY_AT, now())
+            .remove(KEY_FORCE_REACTIVATE)
             .apply()
         clearPending(context)
         event(context, "activate")
@@ -139,8 +147,60 @@ object DemuActivation {
             .remove(KEY_UID)
             .remove(KEY_AT)
             .remove(KEY_PENDING)
+            .putBoolean(KEY_FORCE_REACTIVATE, true)
             .apply()
     }
+
+    /**
+     * 撤回协议同意：协议同意记录、绑定的账号一起清掉，之后必须先重读协议、
+     * 再重新激活才能用。操作记录保留（撤销过这件事本身要留痕）。
+     *
+     * 上报放在清本地之前：snapshot() 会读当前账号，
+     * 清完再发，后台就只剩一个光秃秃的"撤回了"，对不上是哪台机器的谁。
+     */
+    fun withdraw(context: Context) {
+        val name = coolapkName(context)
+        val uid = coolapkUid(context)
+        val activated = activatedAt(context)
+        val ver = agreedVersion(context)
+        logEvent(
+            context, "withdraw", "撤回协议同意",
+            listOfNotNull(name, uid?.let { "UID $it" }).joinToString(" · "),
+            extra = linkedMapOf(
+                "name" to (name ?: ""),
+                "uid" to (uid ?: ""),
+                "activatedAt" to (activated ?: ""),
+                "agreement" to (ver ?: ""),
+            )
+        )
+        event(
+            context, "withdraw", mapOf(
+                "agreement" to (ver ?: ""),
+                "hadAccount" to if (name != null) "1" else "0",
+                "hadActivatedAt" to if (activated != null) "1" else "0",
+            )
+        )
+        prefs(context).edit()
+            .remove(KEY_AGREED)
+            .remove(KEY_AGREED_AT)
+            .remove(KEY_NAME)
+            .remove(KEY_UID)
+            .remove(KEY_AT)
+            .remove(KEY_PENDING)
+            .putBoolean(KEY_FORCE_REACTIVATE, true)
+            .apply()
+    }
+
+    /** 取消过/撤回过的机器：为 true 时必须重新激活 */
+    fun mustReactivate(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_FORCE_REACTIVATE, false)
+
+    /**
+     * 引导页能不能跳过激活步：曾经激活过、且没被"取消激活/撤回"打回。
+     * 老用户重装仍可跳过；主动退出的必须重来。
+     */
+    fun canSkipActivation(context: Context): Boolean =
+        everActivated(context) && !mustReactivate(context)
 
     // ---------------------------------------------------------------- 本机激活记录
 

@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,8 +79,12 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
 
     /* 每次进页面、每次动作后都重读：从引导页激活完返回、在外面取消激活，看到的都得是最新的 */
     var refresh by remember { mutableStateOf(0) }
-    var showDeactivate by remember { mutableStateOf(false) }
+    /* 一套浮层两种用途：取消激活 / 撤回同意。文案与后果不同，流程和倒计时共用，
+       免得写两遍遮罩卡片、也免得两处行为不一致（KsuPage 关掉了 popupHost，
+       弹窗类组件在这页根本渲染不出来，只能用页内浮层）。 */
+    var sheetMode by remember { mutableStateOf<String?>(null) }
     var confirmLeft by remember { mutableStateOf(0) }
+    var logExpanded by remember { mutableStateOf(false) }
 
     val activated = remember(refresh) { DemuActivation.isActivated(ctx) }
     val name = remember(refresh) { DemuActivation.coolapkName(ctx) }
@@ -87,6 +94,8 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
     val last = remember(refresh) { DemuActivation.lastCheck(ctx) }
     val everActivated = remember(refresh) { DemuActivation.everActivated(ctx) }
     val events = remember(refresh) { DemuActivation.events(ctx).asReversed() }
+    val agreed = remember(refresh) { DemuActivation.hasAgreed(ctx) }
+    val mustRedo = remember(refresh) { DemuActivation.mustReactivate(ctx) }
 
     /* 全量统计（含取消激活之后的失败校验：那也是事实，不能因为当前未激活就不算） */
     val stats = remember(refresh) {
@@ -107,8 +116,8 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
     }
 
     /* 弹出即开始 5 秒倒计时：红色确认键在倒数结束前不可点 */
-    LaunchedEffect(showDeactivate) {
-        if (showDeactivate) {
+    LaunchedEffect(sheetMode) {
+        if (sheetMode != null) {
             confirmLeft = 5
             while (confirmLeft > 0) {
                 delay(1000)
@@ -122,7 +131,56 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
         title = "激活状态",
         onBack = onBack,
         largeTitle = "激活状态",
-        subtitle = "绑的是谁，什么时候验过，都在这"
+        subtitle = "绑的是谁，什么时候验过，都在这",
+        bottomBar = { glassBackdrop ->
+            /* 两个"退出"动作放同一处：都要求重来一遍，所以并排、都在这里按。
+               玻璃自己画 —— KsuPage 只把 backdrop 交出来，不提供容器。 */
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .drawBackdrop(
+                        backdrop = glassBackdrop,
+                        shape = { RoundedCornerShape(24.dp) },
+                        effects = { blur(25.dp.toPx(), 25.dp.toPx()) },
+                        onDrawSurface = {
+                            drawRect(MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f))
+                        },
+                    )
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (activated) {
+                    Button(
+                        onClick = { sheetMode = "deactivate" },
+                        colors = ButtonDefaults.buttonColors(),
+                        modifier = Modifier.weight(1f),
+                        minHeight = 46.dp
+                    ) { Text("取消激活") }
+                } else {
+                    Button(
+                        onClick = { MainHolder.onReopenOnboarding() },
+                        colors = ButtonDefaults.buttonColors(
+                            color = MiuixTheme.colorScheme.primary,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.weight(1f),
+                        minHeight = 46.dp
+                    ) { Text("重新激活") }
+                }
+                if (agreed) {
+                    Button(
+                        onClick = { sheetMode = "withdraw" },
+                        colors = ButtonDefaults.buttonColors(
+                            color = MiuixTheme.colorScheme.error,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.weight(1f),
+                        minHeight = 46.dp
+                    ) { Text("撤销同意") }
+                }
+            }
+        }
     ) {
         /* ---------- 绑定账号 ---------- */
         item(key = "who") {
@@ -154,6 +212,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                             Pill(
                                 text = when {
                                     activated -> "通过酷安激活"
+                                    mustRedo -> "待重新激活"
                                     everActivated -> "已取消激活"
                                     else -> "未激活"
                                 },
@@ -211,6 +270,60 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
+                }
+            }
+        }
+
+        /* ---------- 授权与数据：撤销按钮管的就是这块 ---------- */
+        item(key = "auth") {
+            SmallTitle("授权与数据")
+            Card(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    InfoLine(
+                        "用户协议",
+                        "v" + DemuActivation.AGREEMENT_VERSION + if (agreed) " · 已同意" else " · 未同意"
+                    )
+                    InfoLine("同意时间", if (agreed) fmtTime(DemuActivation.agreedAt(ctx)) else "未记录")
+                    InfoLine(
+                        "数据上报",
+                        if (activated) "已激活 · 每日一次心跳" else "未激活 · 不上报"
+                    )
+                    Text(
+                        text = "撤回同意会把协议同意记录和绑定账号一起清掉，退回引导页、从头读一遍协议；" +
+                                "本机的操作记录会留着，服务端已上传的历史要删请私信作者。",
+                        style = MiuixTheme.textStyles.footnote1,
+                        lineHeight = 18.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(top = 10.dp)
+                    )
+                }
+            }
+        }
+
+        /* ---------- 这台设备：排查问题时才需要看，平时扫一眼 ---------- */
+        item(key = "device") {
+            SmallTitle("这台设备")
+            Card(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    InfoLine("机型", DemuActivation.deviceLabel())
+                    InfoLine(
+                        "系统",
+                        com.hyperflowplus.demu.HfSystemInfo.osVersion(ctx)
+                            ?: ("Android " + android.os.Build.VERSION.RELEASE)
+                    )
+                    InfoLine("模块版本", com.hyperflowplus.BuildConfig.VERSION_NAME)
+                    InfoLine(
+                        "设备标识",
+                        DemuActivation.androidId(ctx).takeLast(6).ifBlank { "读不到" } + "（尾号）"
+                    )
                 }
             }
         }
@@ -358,47 +471,25 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                         .padding(horizontal = 12.dp)
                 ) {
                     Column(Modifier.padding(vertical = 6.dp)) {
-                        events.forEach { e -> EventRow(e) }
+                        // 120 条平铺是这页最吵的一块：先给最近 3 条，要看全再展开
+                        (if (logExpanded) events else events.take(3)).forEach { e -> EventRow(e) }
+                        if (events.size > 3) {
+                            Text(
+                                text = if (logExpanded) "收起"
+                                else "展开全部 ${events.size} 条",
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { logExpanded = !logExpanded }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        /* ---------- 动作 ---------- */
-        item(key = "actions") {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) {
-                if (activated) {
-                    Button(
-                        onClick = { showDeactivate = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
-                            contentColor = MiuixTheme.colorScheme.error
-                        )
-                    ) {
-                        Text("取消激活")
-                    }
-                    Text(
-                        text = "取消后本机会退回引导页，需要重新激活才能用；记录不会删。",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(start = 4.dp, top = 8.dp)
-                    )
-                } else {
-                    Button(
-                        onClick = { MainHolder.onReopenOnboarding() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary()
-                    ) {
-                        Text(if (everActivated) "重新激活" else "去激活")
-                    }
-                }
-            }
-        }
     }
 
     /* 取消激活的二次确认。
@@ -408,8 +499,21 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
      * 于是"点取消激活没有任何反应"。这里不再走任何弹窗宿主，直接用页面内的浮层：
      * 遮罩 + 底部卡片，渲染在当前页面里，一定能弹出来。
      * 确认键是实心红，5 秒倒计时挡误触。 */
+    val sheetTitle = if (sheetMode == "withdraw") "撤销同意" else "取消激活"
+    val sheetBody = if (sheetMode == "withdraw")
+        "撤销后协议同意记录和绑定账号一起清空，App 退回引导页；要重新读一遍协议、" +
+                "再重新激活才能继续用。\n" +
+                "本机操作记录会留着（撤销这件事本身也留痕）；" +
+                "服务端已上传的历史要删，请酷安私信 @翰德姆。"
+    else
+        "取消后本机激活标记会被清空，App 退回引导页，要重新激活才能用；" +
+                "同时停止向服务器上报任何设备信息。\n" +
+                "这条操作会留在下面的记录里，包括当时的账号和时间；" +
+                "服务端已上传的历史要删，请酷安私信 @翰德姆。"
+    val sheetConfirm = if (sheetMode == "withdraw") "确认撤销" else "确认取消"
+
     AnimatedVisibility(
-        visible = showDeactivate,
+        visible = sheetMode != null,
         enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
         exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 3 }),
     ) {
@@ -422,7 +526,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
             ) {
                 Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
                     Text(
-                        text = "取消激活",
+                        text = sheetTitle,
                         style = MiuixTheme.textStyles.title3,
                         color = MiuixTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
@@ -431,10 +535,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "取消后本机激活标记会被清空，App 退回引导页，要重新激活才能用；" +
-                                "同时停止向服务器上报任何设备信息。\n" +
-                                "这条操作会留在下面的记录里，包括当时的账号和时间；" +
-                                "服务端已上传的历史要删，请酷安私信 @翰德姆。",
+                        text = sheetBody,
                         style = MiuixTheme.textStyles.body2,
                         lineHeight = 20.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -450,7 +551,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                     Spacer(Modifier.height(16.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
-                            onClick = { showDeactivate = false },
+                            onClick = { sheetMode = null },
                             colors = ButtonDefaults.buttonColors(),
                             modifier = Modifier.weight(1f),
                             minHeight = 46.dp
@@ -459,8 +560,10 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                         }
                         Button(
                             onClick = {
-                                showDeactivate = false
-                                DemuActivation.deactivate(ctx)
+                                val mode = sheetMode
+                                sheetMode = null
+                                if (mode == "withdraw") DemuActivation.withdraw(ctx)
+                                else DemuActivation.deactivate(ctx)
                                 refresh++
                                 onBack()
                                 MainHolder.onReopenOnboarding()
@@ -475,7 +578,7 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                             modifier = Modifier.weight(1.25f),
                             minHeight = 46.dp
                         ) {
-                            Text("确认取消", fontSize = 14.sp)
+                            Text(sheetConfirm, fontSize = 14.sp)
                         }
                     }
                 }
