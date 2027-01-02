@@ -17,6 +17,12 @@
         <!-- 仅供引导页取微信/QQ 的真实图标，不读取其它信息、不上传 -->
         <package android:name="com.tencent.mm" />
         <package android:name="com.tencent.mobileqq" />
+        <!-- 致谢页/激活页要显示"这个人来自哪个平台"的平台图标：
+             不声明这些包，Android 11+ 的包可见性会让 getApplicationIcon 直接抛
+             NameNotFound，图标位置只能剩一行文字（beta111 实测就是这样） -->
+        <package android:name="com.coolapk.market" />
+        <package android:name="tv.danmaku.bili" />
+        <package android:name="com.ss.android.ugc.aweme" />
     </queries>
 
     <application

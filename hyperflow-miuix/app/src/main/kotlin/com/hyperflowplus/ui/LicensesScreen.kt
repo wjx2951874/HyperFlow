@@ -697,6 +697,7 @@ private fun Account.displaySub(): String =
 private fun platformPackage(platform: String): String? = when {
     platform.contains("酷安") -> "com.coolapk.market"
     platform.contains("哔哩") || platform.contains("B站") -> "tv.danmaku.bili"
+    platform.contains("抖音") -> "com.ss.android.ugc.aweme"
     else -> null
 }
 
