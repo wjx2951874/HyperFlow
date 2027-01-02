@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.delay
 import com.hyperflowplus.demu.DemuActivation
@@ -66,6 +71,11 @@ fun AgreementScreen(
     doc: AgreementDoc = HyperFlowAgreement.doc,
     /** 能不能撤回同意。引导页里看协议只是为了同意，还没同意就不该有"撤回"这个动作 */
     allowWithdraw: Boolean = true,
+    /**
+     * 朴素模式：不套玻璃顶栏。引导流程里打开它时用 ——
+     * 玻璃顶栏靠采样页面内容成形，首帧没内容可采，看起来就是从右上角冒出一块再铺开。
+     */
+    plain: Boolean = false,
 ) {
     BackHandler { onBack() }
 
@@ -75,6 +85,55 @@ fun AgreementScreen(
        和功能页关开关那些弹窗同一套外壳 —— 之前手写的遮罩卡片不是 MIUI X 的样子
        （beta128 用户实测截图指出）。危险动作用 confirmDanger 的红，倒计时交给 countdownSec。 */
     var asking by remember { mutableStateOf(false) }
+
+    if (plain) {
+        /* 引导流程里的协议页：不套玻璃顶栏、不挂菜单层。
+           顶栏那一层玻璃在首帧没有内容可采样，表现为"从右上角冒出一块再铺开"，
+           引导流程里不需要这个效果，改成干净的返回条 + 大标题。 */
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MiuixTheme.colorScheme.surface)
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MiuixBackButton(onClick = onBack)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "用户协议",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
+            }
+            LazyColumn(Modifier.fillMaxSize()) {
+                item(key = "bigTitle") {
+                    Column(Modifier.padding(horizontal = 20.dp)) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            doc.title,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onBackground
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            doc.date + " 发布",
+                            fontSize = 14.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+                agreementItems(doc)
+            }
+        }
+        return
+    }
 
     /* 菜单要一层整页宿主，否则 GlassTransformPopup 退化成局部 Box，
        面板位置按窗口坐标算就跑到左上角、还被裁成一小块（beta122 的真机现象）。 */
@@ -103,6 +162,34 @@ fun AgreementScreen(
             }
         },
     ) {
+        agreementItems(doc)
+    }
+    }
+    }
+
+    ConfirmDialog(
+        show = asking,
+        title = "撤回同意？",
+        content = "撤回后协议同意记录和绑定账号一起清空，App 退回引导页；" +
+                "要重新读一遍协议、再重新激活才能继续用。\n\n" +
+                "本机操作记录会留着（撤回这件事本身也留痕）；" +
+                "服务端已上传的历史要删，请酷安私信 @翰德姆。",
+        cancelText = "算了",
+        confirmText = "确认撤回",
+        confirmDanger = true,
+        countdownSec = 5,
+        onConfirm = {
+            asking = false
+            DemuActivation.withdraw(ctx)
+            onBack()
+            MainHolder.onReopenOnboarding()
+        },
+        onDismiss = { asking = false }
+    )
+}
+
+/** 协议正文的排版：一章一个 item，卡外小标题、卡内正文，两处（玻璃顶栏页 / 朴素页）共用一份 */
+private fun LazyListScope.agreementItems(doc: AgreementDoc) {
         item(key = "intro") {
             Text(
                 "请在使用前完整读一遍。下面这几条决定了我能拿到什么数据、拿到之后怎么用。",
@@ -152,27 +239,4 @@ fun AgreementScreen(
                 Spacer(Modifier.height(32.dp))
             }
         }
-    }
-    }
-    }
-
-    ConfirmDialog(
-        show = asking,
-        title = "撤回同意？",
-        content = "撤回后协议同意记录和绑定账号一起清空，App 退回引导页；" +
-                "要重新读一遍协议、再重新激活才能继续用。\n\n" +
-                "本机操作记录会留着（撤回这件事本身也留痕）；" +
-                "服务端已上传的历史要删，请酷安私信 @翰德姆。",
-        cancelText = "算了",
-        confirmText = "确认撤回",
-        confirmDanger = true,
-        countdownSec = 5,
-        onConfirm = {
-            asking = false
-            DemuActivation.withdraw(ctx)
-            onBack()
-            MainHolder.onReopenOnboarding()
-        },
-        onDismiss = { asking = false }
-    )
 }
