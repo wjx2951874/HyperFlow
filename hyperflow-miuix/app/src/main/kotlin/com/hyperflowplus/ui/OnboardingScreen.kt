@@ -874,7 +874,7 @@ private fun ActivationPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("翰德姆", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text("Demu", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     Text(
                         "酷安 UID 4112338 · 关注之后才能通过校验",
                         fontSize = 12.5.sp,

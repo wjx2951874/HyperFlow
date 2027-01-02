@@ -1617,7 +1617,7 @@ fun ContactsScreen(onBack: () -> Unit, onOpenPropose: () -> Unit = {}) {
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "翰德姆",
+                            "Demu",
                             fontSize = 22.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onBackground

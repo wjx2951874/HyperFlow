@@ -173,7 +173,7 @@ fun AgreementScreen(
         content = "撤回后协议同意记录和绑定账号一起清空，App 退回引导页；" +
                 "要重新读一遍协议、再重新激活才能继续用。\n\n" +
                 "本机操作记录会留着（撤回这件事本身也留痕）；" +
-                "服务端已上传的历史要删，请酷安私信 @翰德姆。",
+                "服务端已上传的历史要删，请在「作者与反馈」里提一条。",
         cancelText = "算了",
         confirmText = "确认撤回",
         confirmDanger = true,
@@ -231,7 +231,7 @@ private fun LazyListScope.agreementItems(doc: AgreementDoc) {
             Column(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.height(18.dp))
                 Text(
-                    "有疑问或要求删除数据，可在酷安私信 @翰德姆。",
+                    "有疑问或要求删除数据，可在「作者与反馈」里提一条。",
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
                     modifier = Modifier.padding(horizontal = 20.dp)
