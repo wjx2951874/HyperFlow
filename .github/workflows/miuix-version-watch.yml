@@ -1,0 +1,208 @@
+name: Miuix 版本巡检
+
+# 每天北京时间 10:00 检查 Miuix 是否有新版本；有则改版本号、提 PR，并在 PR 内跑一次编译验证。
+# 手动触发时可以指定目标版本，用于回退或跳到某个特定版本。
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '目标版本（如 0.9.5-rc09），留空则自动取 Maven 最新'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: miuix-version-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 比对当前版本与最新版本
+        id: v
+        run: |
+          set -uo pipefail
+          # 取仓库里出现次数最多的 Miuix 版本号作为「当前版本」
+          CUR=$(grep -rhoE '0\.9\.[0-9]+(-(rc|alpha|beta)[0-9]+)?' \
+                --include='*.gradle' --include='*.gradle.kts' --include='*.toml' . 2>/dev/null \
+                | sort | uniq -c | sort -rn | head -1 | awk '{print $2}')
+          if [ -z "${CUR:-}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "仓库里没找到 Miuix 版本号，跳过"
+            exit 0
+          fi
+          WANT="${{ github.event.inputs.version }}"
+          if [ -z "$WANT" ]; then
+            WANT=$(curl -sf "https://repo1.maven.org/maven2/top/yukonga/miuix/kmp/miuix-ui-android/maven-metadata.xml" \
+                   | grep -oE '<release>[^<]+' | sed 's/<release>//')
+          fi
+          echo "当前: $CUR / 目标: $WANT"
+          {
+            echo "cur=$CUR"
+            echo "want=$WANT"
+            if [ "$CUR" = "$WANT" ]; then echo "skip=true"; else echo "skip=false"; fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 已是最新则结束
+        if: steps.v.outputs.skip == 'true'
+        run: echo "已经是 ${{ steps.v.outputs.cur }}，无需升级"
+
+      - name: 替换版本号并检查 artifact
+        if: steps.v.outputs.skip != 'true'
+        id: up
+        run: |
+          set -uo pipefail
+          CUR="${{ steps.v.outputs.cur }}"
+          WANT="${{ steps.v.outputs.want }}"
+
+          # 1) 检查仓库引用到的每个 miuix artifact 在目标版本是否存在
+          : > artifact.md
+          ARTIFACTS=$(grep -rhoE 'top\.yukonga\.miuix\.kmp:miuix-[a-z0-9-]+' \
+                      --include='*.gradle' --include='*.gradle.kts' --include='*.toml' . 2>/dev/null \
+                      | sed 's/.*://' | sort -u)
+          MISSING=0
+          for art in $ARTIFACTS; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' \
+                   "https://repo1.maven.org/maven2/top/yukonga/miuix/kmp/$art/$WANT/$art-$WANT.pom")
+            if [ "$code" = "200" ]; then
+              echo "- \`$art\` ✅" >> artifact.md
+            else
+              echo "- \`$art\` ❌ 在 $WANT 不存在（HTTP $code）" >> artifact.md
+              MISSING=1
+            fi
+          done
+          echo "missing=$MISSING" >> "$GITHUB_OUTPUT"
+
+          # 2) 全量替换版本号
+          FILES=$(grep -rl "$CUR" --include='*.gradle' --include='*.gradle.kts' --include='*.toml' . 2>/dev/null || true)
+          if [ -z "$FILES" ]; then
+            echo "没找到需要替换的文件"
+            echo "missing=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$FILES" | while read -r f; do sed -i "s/$CUR/$WANT/g" "$f"; echo "  改 $f"; done
+
+      - name: 编译验证
+        if: steps.v.outputs.skip != 'true'
+        id: build
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          GW=$(find . -maxdepth 2 -name gradlew -type f | head -1)
+          if [ -z "$GW" ]; then
+            echo "verdict=skip" >> "$GITHUB_OUTPUT"
+            echo "没找到 gradlew，跳过编译验证"
+            exit 0
+          fi
+          DIR=$(dirname "$GW")
+          chmod +x "$GW"
+          # 有 app 模块就构建 app；纯库仓库则构建库模块
+          if [ -d "$DIR/app" ] || compgen -G "$DIR/app/build.gradle*" > /dev/null; then
+            TASK="assembleDebug"
+          elif [ -d "$DIR/account-ui" ]; then
+            TASK=":account-ui:assembleRelease"
+          else
+            TASK="assembleDebug"
+          fi
+          echo "task=$TASK" >> "$GITHUB_OUTPUT"
+          set +e
+          ( cd "$DIR" && ./gradlew $TASK --no-daemon --stacktrace ) > build.log 2>&1
+          RC=$?
+          set -e
+          if [ $RC -eq 0 ]; then
+            echo "verdict=pass" >> "$GITHUB_OUTPUT"
+            echo "编译通过"
+          else
+            echo "verdict=fail" >> "$GITHUB_OUTPUT"
+            echo "编译失败（退出码 $RC）"
+            grep -hE "^e: |^> |What went wrong|Could not find|Unresolved reference" build.log | head -40 > errors.txt || true
+          fi
+          exit 0
+
+      - name: 生成 PR 说明
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          set -uo pipefail
+          CUR="${{ steps.v.outputs.cur }}"
+          WANT="${{ steps.v.outputs.want }}"
+          VERDICT="${{ steps.build.outputs.verdict }}"
+          TASK="${{ steps.build.outputs.task }}"
+
+          case "$VERDICT" in
+            pass) HEADLINE="**本地编译验证：通过 ✅** —— 可以直接合并" ;;
+            fail) HEADLINE="**本地编译验证：失败 ❌** —— 新版本有破坏性变更，需要人工适配" ;;
+            *)    HEADLINE="**未执行编译验证**" ;;
+          esac
+
+          {
+            echo "### Miuix 版本巡检：\`$CUR\` → \`$WANT\`"
+            echo
+            echo "$HEADLINE"
+            echo
+            echo "| 项 | 值 |"
+            echo "|---|---|"
+            echo "| 当前版本 | \`$CUR\` |"
+            echo "| 目标版本 | \`$WANT\` |"
+            echo "| 编译任务 | \`${TASK:-未执行}\` |"
+            echo "| 结果 | \`${VERDICT:-skip}\` |"
+            echo
+            echo "#### artifact 可用性"
+            echo
+            cat artifact.md 2>/dev/null || echo "_未检查_"
+            echo
+            if [ -s errors.txt ]; then
+              echo "#### 错误摘要"
+              echo
+              echo '```'
+              cat errors.txt
+              echo '```'
+              echo
+            fi
+            echo "#### 怎么处理"
+            echo
+            echo "- 编译通过：这个分支就是一次纯版本号升级，合并后 main 会重新出包。"
+            echo "- 编译失败：多半是图标或 API 变了（例如 \`MiuixIcons\` 常量模型调整、\`rememberLayerBackdrop\` 签名变化）。"
+            echo "  按上面的错误摘要逐个改源码，改完直接推到这个分支即可，PR 会更新。"
+            echo
+            echo "_这个 PR 由每日巡检自动生成，不会自动合并。_"
+          } > report.md
+          cat report.md
+
+      - name: 提交并创建 PR
+        if: steps.v.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          WANT="${{ steps.v.outputs.want }}"
+          BASE=$(git rev-parse --abbrev-ref HEAD)
+          BR="chore/miuix-$WANT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BR"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "没有实际改动，结束"
+            exit 0
+          fi
+          git commit -m "chore(miuix): 升到 $WANT"
+          git push -f origin "$BR"
+          if gh pr view "$BR" --json number > /dev/null 2>&1; then
+            gh pr edit "$BR" --body-file report.md
+            echo "已更新现有 PR"
+          else
+            gh pr create --base "$BASE" --head "$BR" \
+              --title "chore(miuix): 升到 $WANT" \
+              --body-file report.md
+          fi
