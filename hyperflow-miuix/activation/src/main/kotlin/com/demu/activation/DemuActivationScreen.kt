@@ -627,16 +627,24 @@ fun DemuActivationScreen(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 if (step == Step.PLATFORM) {
-                    TopAppBar(
-                        title = "激活",
-                        largeTitle = "激活",
-                        scrollBehavior = behavior,
-                        /* navigationIcon 要的是 @Composable () -> Unit?，
-                           不显式标注的话 if/else 会被推成普通函数类型，编译报类型不匹配 */
-                        navigationIcon = if (onExit != null) {
-                            @Composable { DemuBackButton(backdrop = pageBackdrop) { onExit() } }
-                        } else null,
-                    )
+                    // navigationIcon 是不可空的 @Composable () -> Unit，传 null 编译不过，
+                    // 所以按"有没有上一步"分成两份顶栏：没有就不传这个参数，标题照旧居中，不留空占位
+                    if (onExit != null) {
+                        TopAppBar(
+                            title = "激活",
+                            largeTitle = "激活",
+                            scrollBehavior = behavior,
+                            navigationIcon = {
+                                DemuBackButton(backdrop = pageBackdrop) { onExit() }
+                            },
+                        )
+                    } else {
+                        TopAppBar(
+                            title = "激活",
+                            largeTitle = "激活",
+                            scrollBehavior = behavior,
+                        )
+                    }
                 } else if (step == Step.ACCOUNT) {
                     GlassTopAppBar(
                         // 紧凑标题与内容里的大标题取同一句，滚动时才不会突然换成另一个名字
