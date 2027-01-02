@@ -444,7 +444,7 @@ fun OnboardingScreen(state: HFState) {
                                 PlainConsentRow(
                                     checked = overseasAgreed,
                                     onCheckedChange = { overseasAgreed = it },
-                                    text = "我知悉并同意：我的个人信息会存储在中国香港，属于向境外提供",
+                                    text = "我知悉并同意：我的部分个人信息会传至中国大陆以外的地区处理，可能被境外访问",
                                 )
                             }
                         }
@@ -873,7 +873,7 @@ private fun ActivationPage(
                     color = MiuixTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "激活即表示你已阅读并同意下方的《用户协议与隐私政策》，并知悉个人信息存储于中国香港（向境外提供）：" +
+                    text = "激活即表示你已阅读并同意下方的《用户协议与隐私政策》，并知悉个人信息存储与处理在中国大陆以外的地区（个人信息出境）：" +
                             "使用风险由你自行承担，作者不对使用后果负责。",
                     fontSize = 14.sp,
                     lineHeight = 20.sp,

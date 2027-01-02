@@ -84,6 +84,8 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
        免得写两遍遮罩卡片、也免得两处行为不一致（KsuPage 关掉了 popupHost，
        弹窗类组件在这页根本渲染不出来，只能用页内浮层）。 */
     var sheetMode by remember { mutableStateOf<String?>(null) }
+    /* 弹窗要等菜单面板先关掉再开，见下面 onClick 的说明 */
+    val scope = rememberCoroutineScope()
     var logExpanded by remember { mutableStateOf(false) }
 
     val activated = remember(refresh) { DemuActivation.isActivated(ctx) }
@@ -136,14 +138,20 @@ fun ActivationStatusScreen(onBack: () -> Unit) {
                         DropdownItem(
                             text = if (activated) "取消激活" else "重新激活",
                             onClick = {
-                                if (activated) sheetMode = "deactivate"
-                                else MainHolder.onReopenOnboarding()
+                                if (activated) {
+                                    /* 菜单面板是独立 Popup 窗口。在同一帧里"销毁 Popup + 创建系统 Dialog"，
+                                       Android 会把窗口令牌判失效，弹窗就静默失败 —— 真机表现就是点了没反应。
+                                       延一帧再置状态，让面板先真正关掉再开弹窗。 */
+                                    scope.launch { delay(120); sheetMode = "deactivate" }
+                                } else MainHolder.onReopenOnboarding()
                             }
                         )
                     )
                     // 撤回只对同意过的人有意义：没同意过就没这条可撤的，不给灰项（beta128 用户指出）
                     if (agreed) add(
-                        DropdownItem(text = "撤回同意", onClick = { sheetMode = "withdraw" })
+                        DropdownItem(text = "撤回同意", onClick = {
+                            scope.launch { delay(120); sheetMode = "withdraw" }
+                        })
                     )
                 }
             )
