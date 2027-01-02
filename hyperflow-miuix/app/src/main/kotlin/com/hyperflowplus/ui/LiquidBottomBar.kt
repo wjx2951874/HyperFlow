@@ -39,11 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.hyperflowplus.ui.liquid.lens
@@ -83,13 +85,15 @@ fun LiquidBottomBar(
     val density = LocalDensity.current
 
     // 历史那套的数值：blur 4dp、折射 24/24、容器色直接垫底（不是白 tint）
-    val blurPx = with(density) { (if (liquid) 4.dp else 25.dp).toPx() }
-    val lensHeight = with(density) { (if (liquid) 24.dp else 9.dp).toPx() }
-    val lensAmount = with(density) { (if (liquid) 24.dp else 7.dp).toPx() }
+    // 白底界面上玻璃只能靠"边缘"显形：折射要够深、色散要够明显、容器色必须薄。
+    // 之前 24/24 + 0.62 容器色的组合在白底上等于一块白板。
+    val blurPx = with(density) { (if (liquid) 10.dp else 18.dp).toPx() }
+    val lensHeight = with(density) { (if (liquid) 34.dp else 12.dp).toPx() }
+    val lensAmount = with(density) { (if (liquid) 34.dp else 10.dp).toPx() }
     val dotLensHeight = with(density) { 10.dp.toPx() }
     val dotLensAmount = with(density) { 14.dp.toPx() }
     val containerColor = MiuixTheme.colorScheme.surfaceContainer
-    val dotSurface = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val dotSurface = if (dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
 
     Box(
         modifier = Modifier
@@ -116,24 +120,25 @@ fun LiquidBottomBar(
                             refractionHeight = lensHeight,
                             refractionAmount = lensAmount,
                             depthEffect = liquid,
-                            chromaticAberration = if (liquid) 0.2f else 0f,
+                            chromaticAberration = if (liquid) 0.45f else 0f,
                         )
                     },
                     onDrawSurface = {
-                        drawRect(containerColor.copy(alpha = if (dark) 0.55f else 0.62f))
+                        // 薄垫底：让底下内容透上来，玻璃才有"透"的感觉
+                        drawRect(containerColor.copy(alpha = if (dark) 0.22f else 0.16f))
                     },
                     // 自己画边缘高光：上新下暗各一道，白底上就靠它把玻璃的边勾出来
                     onDrawFront = {
+                        // 亮边：上沿一道实白 + 下沿一道暗边，白底上就靠这一圈把玻璃"勾"出来
                         val r = size.height / 2f
-                        val stroke = Stroke(width = 1.dp.toPx())
                         drawRoundRect(
                             brush = Brush.verticalGradient(
-                                0f to Color.White.copy(alpha = if (dark) 0.30f else 0.85f),
-                                0.5f to Color.White.copy(alpha = 0.10f),
-                                1f to Color.Black.copy(alpha = if (dark) 0.25f else 0.10f),
+                                0f to Color.White.copy(alpha = if (dark) 0.45f else 1f),
+                                0.35f to Color.White.copy(alpha = 0.28f),
+                                1f to Color.Black.copy(alpha = if (dark) 0.35f else 0.16f),
                             ),
                             cornerRadius = CornerRadius(r, r),
-                            style = stroke,
+                            style = Stroke(width = 1.5.dp.toPx()),
                         )
                     },
                 )
@@ -143,7 +148,20 @@ fun LiquidBottomBar(
                     .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.94f))
             }
 
-            Box(Modifier.fillMaxSize().then(shellModifier)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    // 投影是白底上"这条是浮起来的玻璃"的唯一依据（历史那版也是 10dp 投影）
+                    .dropShadow(
+                        shape = capsule,
+                        shadow = Shadow(
+                            radius = 14.dp,
+                            color = Color.Black,
+                            alpha = if (dark) 0.42f else 0.20f,
+                        ),
+                    )
+                    .then(shellModifier)
+            ) {
                 // 选中指示器：跟着选中项滑动的玻璃滴
                 val dotWidth = tabWidth * 0.58f
                 val targetX = tabWidth * selectedTabIndex + (tabWidth - dotWidth) / 2f
