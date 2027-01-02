@@ -64,6 +64,8 @@ fun AgreementScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     doc: AgreementDoc = HyperFlowAgreement.doc,
+    /** 能不能撤回同意。引导页里看协议只是为了同意，还没同意就不该有"撤回"这个动作 */
+    allowWithdraw: Boolean = true,
 ) {
     BackHandler { onBack() }
 
@@ -88,7 +90,7 @@ fun AgreementScreen(
             /* 撤回只对"确实同意过"的人有意义：没同意过就没有可撤回的东西，
                三点菜单整个不出现，而不是留一条灰的「本机没有同意记录」（beta128 用户指出）。
                同意过的才给这一项，点开是 HfGlassMenu 的玻璃面板。 */
-            if (agreed) {
+            if (allowWithdraw && agreed) {
                 HfGlassMenu(
                     icon = MiuixIcons.More,
                     contentDescription = "更多",

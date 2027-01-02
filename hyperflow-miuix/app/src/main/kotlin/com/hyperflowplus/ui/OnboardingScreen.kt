@@ -195,7 +195,8 @@ fun OnboardingScreen(state: HFState) {
     var showAgreement by remember { mutableStateOf(false) }
 
     if (showAgreement) {
-        AgreementScreen(onBack = { showAgreement = false })
+        // 引导流程里看协议只为同意：不给"撤回同意"（那时候还没有可撤的东西）
+        AgreementScreen(onBack = { showAgreement = false }, allowWithdraw = false)
         return
     }
 
