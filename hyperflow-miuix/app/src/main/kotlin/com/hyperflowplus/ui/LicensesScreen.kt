@@ -412,14 +412,19 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
     }
     // 大标题直接放人名 —— 进来第一眼是"这是谁"，滑下去顶栏才收成"贡献详情"。
     // 原来两处都写"贡献详情"，整页看不出和哪个人有关，标题也没层次。
-    // 大标题就是人名，卡里不再重复写一遍名字。
-    // 平台的跳转靠这一行本身可点：左边平台名、右边灰色 UID，末尾一个小箭头当暗示 ——
-    // 不再额外挂按钮（用户的原话：页面上有链接就让人点，别再加一个按钮）。
+    // 大标题放平台名 + 平台 App 图标（图标取本机真实图标，没装就只显示名字），
+    // 卡片里就不再重复"酷安"两个字，只留灰色的 UID。
+    // 跳转也不另挂按钮：这一行本身可点，末尾一个小箭头当暗示。
     val links = c.accounts
+    val single = if (links.size == 1) links.first().platform else null
+    val headerIcon: (@Composable () -> Unit)? = if (single != null) {
+        { AppIcon(pkg = platformPackage(single), size = 34.dp) }
+    } else null
     KsuPage(
         title = "贡献详情",
         onBack = onBack,
-        largeTitle = c.name,
+        largeTitle = single ?: c.name,
+        largeTitleLeading = headerIcon,
         subtitle = null
     ) {
         item(key = "who") {
@@ -461,13 +466,17 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                                     )
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    Text(
-                                        a.platform,
-                                        style = MiuixTheme.textStyles.body1,
-                                        color = MiuixTheme.colorScheme.onBackground,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    // 只有一个平台时，平台名已经在页头大标题上写着，
+                                    // 这里只留灰色 UID；多平台（页头用的是人名）才补平台名。
+                                    if (links.size > 1) {
+                                        Text(
+                                            a.platform,
+                                            style = MiuixTheme.textStyles.body1,
+                                            color = MiuixTheme.colorScheme.onBackground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(
                                         a.displaySub(),
                                         style = MiuixTheme.textStyles.footnote1,
@@ -669,3 +678,46 @@ private fun RemoteAvatar(url: String, size: Dp) {
 /** 平台账号的显示写法：酷安存的是 `u/29830069`，页面上要的是「UID 29830069」 */
 private fun Account.displaySub(): String =
     if (sub.startsWith("u/")) "UID " + sub.removePrefix("u/") else sub
+
+/** 平台名 → 应用包名（取本机真实图标用；没装就取不到，不显示） */
+private fun platformPackage(platform: String): String? = when {
+    platform.contains("酷安") -> "com.coolapk.market"
+    platform.contains("哔哩") || platform.contains("B站") -> "tv.danmaku.bili"
+    else -> null
+}
+
+/**
+ * 平台 App 图标。
+ *
+ * 用本机真实图标而不是塞一张 figma 画出来的：用户在名单页看到的就是他手机里
+ * 那个图标，换上自己的主题包也跟得上。没装该 App 就整块不渲染，不留灰方块。
+ */
+@Composable
+private fun AppIcon(pkg: String?, size: Dp) {
+    val ctx = LocalContext.current
+    // remember/LaunchedEffect 必须无条件执行：放在 pkg 判空之后会让槽位数量随参数变化
+    var bmp by remember(pkg) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(pkg) {
+        if (pkg == null) return@LaunchedEffect
+        bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val drawable = ctx.packageManager.getApplicationIcon(pkg)
+                val px = 128
+                val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(out)
+                drawable.setBounds(0, 0, px, px)
+                drawable.draw(canvas)
+                out
+            }.getOrNull()
+        }
+    }
+    val b = bmp ?: return
+    Image(
+        bitmap = b.asImageBitmap(),
+        contentDescription = null,
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(9.dp)),
+        contentScale = ContentScale.Crop
+    )
+}

@@ -3,6 +3,7 @@ package com.hyperflowplus.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -27,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
@@ -71,6 +74,8 @@ fun KsuPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     largeTitle: String = title,
+    /** 大标题左侧的标识（例如平台 App 图标），给了就跟着标题排一行 */
+    largeTitleLeading: (@Composable () -> Unit)? = null,
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     /**
@@ -164,12 +169,18 @@ fun KsuPage(
                             .padding(horizontal = 20.dp)
                     ) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            largeTitle,
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MiuixTheme.colorScheme.onBackground
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (largeTitleLeading != null) {
+                                largeTitleLeading()
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Text(
+                                largeTitle,
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.onBackground
+                            )
+                        }
                         if (subtitle != null) {
                             Spacer(Modifier.height(6.dp))
                             Text(
