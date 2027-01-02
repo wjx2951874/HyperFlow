@@ -108,6 +108,7 @@ import com.hyperflowplus.ui.SettingsScreen
 import com.hyperflowplus.ui.ThemeSettingsScreen
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.icon.symbol.More
 
 /** HyperFlow —— Miuix(Compose) 全量重写入口（AndroidLiquidGlass 玻璃） */
 class MainActivity : ComponentActivity() {
@@ -342,10 +343,9 @@ fun HyperFlowApp() {
             // 底色再录内容（与 BarBlurHost 一致），任何采样区域都有白底，玻璃不再黑。
             // onDraw 是 DrawScope（非 @Composable）回调，色值先在 Composable 作用域取好再捕获。
             val glassSurface = MiuixTheme.colorScheme.surface
-            val glassBackdrop = rememberLayerBackdrop {
-                drawRect(glassSurface)
-                drawContent()
-            }
+            // rc08：rememberLayerBackdrop 不再接收带 drawContent() 的采样回调，
+            // 底色改为官方的 backgroundColor 参数（内容由库自己录制），语义与旧写法等价。
+            val glassBackdrop = rememberLayerBackdrop(backgroundColor = glassSurface)
             // 液态玻璃另录一份：Backdrop 库（Kyant0/AndroidLiquidGlass）的类型与 miuix-blur
             // 不通用，底栏「液态玻璃」态需要它自己的 LayerBackdrop 才能做折射。
 

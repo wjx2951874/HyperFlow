@@ -60,6 +60,7 @@ import java.util.Date
 import java.util.Locale
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.icon.symbol.More
 
 private val CWarn = Color(0xFFFF9500)
 
