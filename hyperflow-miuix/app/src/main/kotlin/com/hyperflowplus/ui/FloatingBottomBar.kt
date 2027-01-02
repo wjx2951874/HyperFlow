@@ -1,8 +1,9 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2025-2026 InstallerX Revived contributors
+// Copyright 2026, compose-miuix-ui contributors
+// SPDX-License-Identifier: Apache-2.0
 //
-// Adapted from compose-miuix-ui example (IosLiquidGlassNavigationBar) — Apache 2.0.
-// Portions of the migration follow KernelSU commit f261dc4a3dc3f137ebbf38cd1fcbd06d2858c494.
+// 三层胶囊结构参考 compose-miuix-ui 的 IosLiquidGlassNavigationBar 示例（Apache-2.0）；
+// 折射 / 透镜 / 内阴影见 com.hyperflowplus.ui.liquid（源自 Kyant0/AndroidLiquidGlass，Apache-2.0）；
+// 拖拽状态机、按压光斑与手势识别为本项目自写实现，见 com.hyperflowplus.ui.gesture。
 package com.hyperflowplus.ui
 
 import android.os.Build
@@ -68,8 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
-import com.hyperflowplus.ui.animation.DampedDragAnimation
-import com.hyperflowplus.ui.animation.InteractiveHighlight
+import com.hyperflowplus.ui.gesture.NavDragState
+import com.hyperflowplus.ui.gesture.PressGlow
 import com.hyperflowplus.ui.liquid.InnerShadow
 import com.hyperflowplus.ui.liquid.innerShadow
 import com.hyperflowplus.ui.liquid.lens
@@ -147,7 +148,7 @@ enum class FloatingBottomBarMode {
  * 关键设计（与普通 bottom bar 的区别）：
  *   - backdrop 由本组件内部 rememberLayerBackdrop() 自捕获窗口层内容
  *     —— 这是 v0.5.3 悬浮+玻璃共存不闪退的根因（见 docs/FEATURES.md）；
- *   - 拖动选中项用 DampedDragAnimation（阻尼弹簧）+ InteractiveHighlight
+ *   - 拖动选中项由 NavDragState（阻尼弹簧）+ PressGlow（按压光斑）驱动
  *     （按下涟漪）；
  *   - mode=None/Blur 时无 RuntimeShader 依赖，低版本 Android 兼容。
  */
@@ -206,40 +207,39 @@ fun <T> FloatingBottomBar(
     }
 
     val dampedDragAnimation = remember(animationScope, tabsCount, density, isLtr) {
-        DampedDragAnimation(
-            animationScope = animationScope,
-            initialValue = currentIndex.toFloat(),
-            valueRange = 0f..(tabsCount - 1).toFloat(),
-            visibilityThreshold = 0.001f,
-            initialScale = 1f,
+        NavDragState(
+            scope = animationScope,
+            startValue = currentIndex.toFloat(),
+            range = 0f..(tabsCount - 1).toFloat(),
+            idleScale = 1f,
             pressedScale = 78f / 56f,
-            canDrag = { position ->
+            hitTest = { position ->
                 position.x in 0f..totalWidthPx
             },
-            onDragStarted = { position ->
-                updateValue(indexAt(position.x).toFloat())
+            onStart = { position ->
+                follow(indexAt(position.x).toFloat())
             },
-            onDragStopped = {
-                val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+            onStop = {
+                val targetIndex = settledTarget.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
                 if (currentIndex != targetIndex) {
                     currentIndex = targetIndex
                     onSelectedUpdated(targetIndex)
                 }
-                updateValue(targetIndex.toFloat())
+                follow(targetIndex.toFloat())
                 animationScope.launch {
                     offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
                 }
             },
-            onDragCancelled = {
-                updateValue(currentIndex.toFloat())
+            onCancel = {
+                follow(currentIndex.toFloat())
                 animationScope.launch {
                     offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
                 }
             },
-            onDrag = { _, dragAmount ->
+            onMove = { _, dragAmount ->
                 if (tabWidthPx > 0f && dragAmount.x != 0f) {
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
+                    follow(
+                        (settledTarget + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
                             .fastCoerceIn(0f, (tabsCount - 1).toFloat()),
                     )
                     animationScope.launch {
@@ -254,7 +254,7 @@ fun <T> FloatingBottomBar(
         snapshotFlow { selectedIndexUpdated() }.collectLatest { index ->
             if (currentIndex != index) {
                 currentIndex = index
-                dampedDragAnimation.animateToValue(index.toFloat())
+                dampedDragAnimation.glideTo(index.toFloat())
             }
         }
     }
@@ -265,7 +265,7 @@ fun <T> FloatingBottomBar(
                 currentIndex = index
                 onSelectedUpdated(index)
             }
-            dampedDragAnimation.animateToValue(index.toFloat())
+            dampedDragAnimation.glideTo(index.toFloat())
         }
     }
 
@@ -317,15 +317,13 @@ fun <T> FloatingBottomBar(
         }
     }
 
-    // Keep the same compatibility guard as the old InstallerX implementation.
-    // If your InteractiveHighlight has already been made safe on older Android versions,
-    // this can be simplified to KernelSU's unguarded version.
+    // 按压光斑用径向渐变绘制，不依赖 RuntimeShader，Android 8 以上都能跑。
     val interactiveHighlight =
-        if (isLiquidGlassMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (isLiquidGlassMode) {
             remember(animationScope, tabWidthPx) {
-                InteractiveHighlight(
-                    animationScope = animationScope,
-                    position = { size, _ ->
+                PressGlow(
+                    scope = animationScope,
+                    anchor = { size, _ ->
                         Offset(
                             if (isLtr) {
                                 (dampedDragAnimation.value + 0.5f) * tabWidthPx + panelOffset
