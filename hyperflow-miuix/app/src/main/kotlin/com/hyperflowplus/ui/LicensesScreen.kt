@@ -451,7 +451,31 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
         title = "贡献详情",
         onBack = onBack,
         largeTitle = c.name,
-        subtitle = null
+        // 平台账号放副标题，一行灰字就够，不必在卡里再排一排"平台名 + 账号"
+        subtitle = c.handle.ifBlank { null },
+        bottomBar = { bd ->
+            // 和仓库详情同一套：操作常驻底部、玻璃胶囊、采样本页页面层。
+            // 之前是在卡里排一行小字当入口，右边空一大片，也没有任何"能按"的暗示。
+            val links = c.accounts
+            if (links.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    links.forEach { a ->
+                        GlassBarButton(
+                            text = a.platform,
+                            onClick = { open(a.url) },
+                            backdrop = bd,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
     ) {
         item(key = "who") {
             Card(
@@ -475,45 +499,8 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val links = if (c.accounts.isNotEmpty()) c.accounts else emptyList()
-                        if (links.isEmpty()) {
-                            if (c.handle.isNotBlank()) {
-                                Text(
-                                    c.handle,
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.padding(top = 3.dp)
-                                )
-                            }
-                        } else {
-                            // 之前每行是"蓝色文字 + 箭头"的排法，看着就是一排小按钮，
-                            // 用户说"进酷安的按钮太难看了"。现在压成小字连接：
-                            // 平台名走次要色、账号走主题色，不加箭头、不加底色。
-                            links.forEach { a ->
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { open(a.url) },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        a.platform,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        modifier = Modifier.width(56.dp)
-                                    )
-                                    Text(
-                                        a.sub.ifBlank { "打开主页" },
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = MiuixTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
+                        // 账号与主页动作都在副标题和底部操作条上，
+                        // 卡里只留"这人是谁"，不再叠一排小字入口
                     }
                 }
             }
@@ -694,4 +681,43 @@ private fun RemoteAvatar(url: String, size: Dp) {
             .clip(CircleShape),
         contentScale = ContentScale.Crop
     )
+}
+
+/**
+ * 底部操作条上的玻璃按钮。
+ *
+ * 采样 [backdrop]（KsuPage 录制的页面层）后再压一层主题色，所以看到的是
+ * "模糊的页面内容 + 半透明主色"，而不是一块实色块 —— 用户对"实色板"的定义是玻璃全无。
+ */
+@Composable
+private fun GlassBarButton(
+    text: String,
+    onClick: () -> Unit,
+    backdrop: Backdrop,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    val container = MiuixTheme.colorScheme.primary
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(shape)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { shape },
+                effects = { blur(22.dp.toPx(), 22.dp.toPx()) },
+                onDrawSurface = { drawRect(container.copy(alpha = 0.72f)) },
+            )
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+    }
 }
