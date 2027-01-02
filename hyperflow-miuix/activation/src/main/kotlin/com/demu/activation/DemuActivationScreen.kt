@@ -80,7 +80,6 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -679,6 +678,8 @@ fun DemuActivationScreen(
                             // 返回不直接退回第一步：这一轮还在等验证，先问一句换不换
                             DemuBackButton(backdrop = pageBackdrop) { showPlatformConfirm = true }
                         },
+                        // 状态胶囊挪到顶栏右上角，跟返回键同一行；内容区顶部就让给大标题
+                        actions = { ClaimStatusChip(checking = checking, copy = copy) },
                     )
                 }
             },
@@ -1584,10 +1585,7 @@ private fun AccountStep(
                         enabled = !busy,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (busy) {
-                                InfiniteProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White)
-                                Spacer(Modifier.width(9.dp))
-                            }
+                            // 那个自绘小圈观感不好，去掉；忙的时候按钮文字本身会变成「正在核对…」
                             Text(
                                 text = b.text.ifBlank {
                                     ActivationCopy.text(copy, if (busy) "btn_checking" else "btn_next")
@@ -1731,15 +1729,6 @@ private fun ClaimStep(
                             colors = ButtonDefaults.buttonColorsPrimary(),
                             enabled = !checking,
                         ) {
-                            if (checking) {
-                                InfiniteProgressIndicator(
-                                    color = Color.White,
-                                    size = 18.dp,
-                                    strokeWidth = 2.dp,
-                                    orbitingDotSize = 3.dp,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
                             Text(
                                 text = b.text.ifBlank {
                                     ActivationCopy.text(copy, if (checking) "btn_verifying" else "btn_verify")
@@ -1847,6 +1836,24 @@ private fun ClaimAccountCard(
 }
 
 /** 倒计时卡：这一页最要紧的东西，数字做大、条跟着平滑走。 */
+/** 顶栏右上角的验证状态胶囊：等待验证 / 验证中。 */
+@Composable
+private fun ClaimStatusChip(checking: Boolean, copy: Map<String, String>) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(MiuixTheme.colorScheme.surface)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = ActivationCopy.text(copy, if (checking) "claim_checking" else "claim_pending"),
+            fontSize = 12.sp,
+            color = MiuixTheme.colorScheme.onBackgroundVariant,
+        )
+    }
+}
+
 @Composable
 private fun ClaimCountdownCard(
     platform: PlatformSpec,

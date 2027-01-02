@@ -54,7 +54,6 @@ object ActivationPage {
     )
 
     val DEFAULT_CLAIM: List<Block> = listOf(
-        Block("status"),
         Block("claimTitle"),
         Block("claimSteps"),
         Block("countdown"),
