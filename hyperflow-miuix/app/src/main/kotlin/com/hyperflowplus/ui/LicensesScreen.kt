@@ -209,7 +209,6 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         onBack = onBack,
         modifier = modifier,
         largeTitle = "致谢与许可",
-        subtitle = "帮着挑毛病的人，和用到的开源项目",
     ) {
         // 上半部分：贡献名单（人在上，库在下 —— 用户定的顺序）
         item(key = "cTitle") { SmallTitle("贡献名单") }
@@ -1571,10 +1570,6 @@ private fun ChannelRow(ch: FeedbackChannel, onClick: () -> Unit) {
 fun ContactsScreen(onBack: () -> Unit, onOpenPropose: () -> Unit = {}) {
     val ctx = LocalContext.current
     val channels = remember { ContributorsApi.channels(ctx) }
-    val act = com.hyperflowplus.demu.DemuActivation
-    // 我自己的酷安账号：激活时绑的那个，不用再填
-    val myUid = remember { act.coolapkUid(ctx).orEmpty() }
-    val myName = remember { act.coolapkName(ctx).orEmpty() }
     // 作者头像：酷安头像按 UID 拼，几个尺寸都试一遍；全挂就用 GitHub 头像兜底
     val authorAvatars = remember {
         val base = ContributorsApi.coolapkAvatarBase("4112338")
@@ -1585,133 +1580,69 @@ fun ContactsScreen(onBack: () -> Unit, onOpenPropose: () -> Unit = {}) {
             "https://github.com/wjx2951874.png?size=200"
         )
     }
-    // 我的头像同理，只试酷安那几个尺寸
-    val myAvatars = remember(myUid) {
-        if (myUid.isBlank()) emptyList()
-        else {
-            val base = ContributorsApi.coolapkAvatarBase(myUid)
-            listOf("${base}_avatar_big.jpg", "${base}_avatar_512.jpg", "${base}_avatar.jpg")
-        }
-    }
     KsuPage(
         title = "作者与反馈",
         onBack = onBack,
         largeTitle = "作者与反馈",
-        subtitle = "想反馈就照着提，想找我挑一个渠道"
     ) {
-        /* 第一层：作者本人。只有一个渠道时（现在就是酷安），
-           联系方式并进这张卡，不再在页面底下另摆一行"酷安"。 */
+        /* 第一层：作者本人。酷安就在名字下面一行，属于作者信息的一部分；
+           只有一个渠道时（现在就是酷安）并进这张卡，不在页面里另开一块。 */
         item(key = "author") {
             Card(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-            ) {
-                Column {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(
-                            Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                        ) {
-                            RemoteAvatar(authorAvatars, 64.dp)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "翰德姆",
-                                fontSize = 22.sp,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.onBackground
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "HyperFlow 作者",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                            )
-                        }
-                    }
-                    if (channels.size == 1) {
-                        val ch = channels.first()
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    runCatching {
-                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ch.url)))
-                                    }
-                                }
-                                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ChannelIcon(ch, 22.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                ch.label + " · " + ch.hint,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        /* 第二层：我自己。绑的是哪个酷安号，一眼能对上，
-           省得反馈里还得自己再报一遍账号 */
-        item(key = "me") {
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Box(
                         Modifier
-                            .size(44.dp)
+                            .size(64.dp)
                             .clip(CircleShape)
                     ) {
-                        if (myAvatars.isNotEmpty()) {
-                            RemoteAvatar(myAvatars, 44.dp)
-                        } else {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    myName.take(1).ifBlank { "?" },
-                                    style = MiuixTheme.textStyles.body1,
-                                    color = MiuixTheme.colorScheme.primary
-                                )
-                            }
-                        }
+                        RemoteAvatar(authorAvatars, 64.dp)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (myName.isBlank()) "还没有绑定酷安账号" else myName,
-                            style = MiuixTheme.textStyles.body1,
+                            "翰德姆",
+                            fontSize = 22.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onBackground
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            if (myUid.isBlank()) "激活后这里会显示你绑的账号"
-                            else "酷安 UID " + myUid,
+                            "HyperFlow 作者",
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
+                        if (channels.size == 1) {
+                            val ch = channels.first()
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        runCatching {
+                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ch.url)))
+                                        }
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ChannelIcon(ch, 18.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    ch.label + " · " + ch.hint,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1722,7 +1653,7 @@ fun ContactsScreen(onBack: () -> Unit, onOpenPropose: () -> Unit = {}) {
             Card(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Column(
                     Modifier
