@@ -422,11 +422,11 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
         if (url.isBlank()) return
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
-    // 昵称只出现在大标题；卡片里是头像 + 平台账号，点一行就跳到对应主页
+    // 标题写页面性质，不占人名：头像 + 昵称 + 平台账号都在卡片里，账号行点一下跳主页
     KsuPage(
-        title = c.name,
+        title = "贡献详情",
         onBack = onBack,
-        largeTitle = c.name,
+        largeTitle = "贡献详情",
         subtitle = null
     ) {
         item(key = "who") {
@@ -442,48 +442,47 @@ private fun ContributorDetailPage(c: Contributor, onBack: () -> Unit) {
                     RemoteAvatar(url = ContributorsApi.avatarUrlOf(c), fallback = c.name, size = 56.dp)
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        if (c.accounts.isEmpty()) {
-                            Text(
-                                c.name,
-                                style = MiuixTheme.textStyles.title3,
-                                color = MiuixTheme.colorScheme.onBackground
-                            )
+                        Text(
+                            c.name,
+                            style = MiuixTheme.textStyles.title3,
+                            color = MiuixTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val links = if (c.accounts.isNotEmpty()) c.accounts else emptyList()
+                        if (links.isEmpty()) {
                             if (c.handle.isNotBlank()) {
                                 Text(
                                     c.handle,
                                     style = MiuixTheme.textStyles.body2,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.padding(top = 2.dp)
+                                    modifier = Modifier.padding(top = 3.dp)
                                 )
                             }
                         } else {
-                            c.accounts.forEachIndexed { i, a ->
-                                if (i > 0) Spacer(Modifier.height(10.dp))
+                            links.forEach { a ->
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .padding(top = 3.dp)
+                                        .clip(RoundedCornerShape(8.dp))
                                         .clickable { open(a.url) },
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            a.platform,
-                                            style = MiuixTheme.textStyles.body1,
-                                            color = MiuixTheme.colorScheme.onBackground
-                                        )
-                                        Text(
-                                            a.sub,
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            modifier = Modifier.padding(top = 1.dp)
-                                        )
-                                    }
+                                    Text(
+                                        if (a.sub.isBlank()) a.platform else "${a.platform} · ${a.sub}",
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = MiuixTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
                                     Icon(
                                         Icons.Filled.KeyboardArrowRight,
                                         contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = MiuixTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
