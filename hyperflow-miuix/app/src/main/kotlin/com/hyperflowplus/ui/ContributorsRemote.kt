@@ -193,6 +193,18 @@ object ContributorsApi {
     )
 
     /** 解析 + 缓存。返回 null 表示这次没拿到（会自动读缓存） */
+    /**
+     * 同步拿一份能立刻渲染的名单：本地缓存 → 内置基线。**不发网络**。
+     *
+     * 之前进页面是等 refresh() 的这一次请求回来才画列表，链路一抖（连接慢、代理 503）
+     * 整页就干等着，最长要等 6s 连接 + 8s 读取。现在先拿快照上屏，网络回来再静默替换。
+     */
+    fun snapshot(ctx: Context): List<Contributor> =
+        ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .getString(KEY_JSON, null)
+            ?.let { runCatching { parse(it) }.getOrNull() }
+            ?: BASELINE
+
     fun refresh(ctx: Context): List<Contributor>? {
         val fetched = runCatching { fetch() }.getOrNull()
         if (fetched != null) {
@@ -507,12 +519,20 @@ object ContributorsApi {
     /** 进程内头像缓存：滚出屏再滚回来不重复下载 */
     private val avatarMem = HashMap<String, Bitmap?>()
 
+    /** 下载失败过的地址，5 分钟内不再试：酷安被墙/567 时每个地址要卡 3s，四个人就是十几秒 */
+    private val avatarFail = HashMap<String, Long>()
+
     fun loadAvatarCached(url: String): Bitmap? {
         if (url.isBlank()) return null
+        avatarFail[url]?.let { if (System.currentTimeMillis() - it < 5 * 60_000L) return null }
         // 只缓存成功结果。以前连失败（null）也写进缓存，于是列表页那次网络一抖，
         // 这个人在本进程里就永远没头像了 —— 详情页进去一片空白就是这么来的。
         avatarMem[url]?.let { return it }
-        val b = loadAvatar(url) ?: return null
+        val b = loadAvatar(url)
+        if (b == null) {
+            avatarFail[url] = System.currentTimeMillis()
+            return null
+        }
         avatarMem[url] = b
         return b
     }

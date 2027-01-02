@@ -170,8 +170,13 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var selected by remember { mutableStateOf<Lib?>(null) }
     var selectedPerson by remember { mutableStateOf<Contributor?>(null) }
     // 名单远端拉，不烧进包；拉不到退缓存
-    var people by remember { mutableStateOf<List<Contributor>>(emptyList()) }
-    var peopleLoaded by remember { mutableStateOf(false) }
+    // 先用本地快照（缓存/基线）把列表画出来，网络回来再静默替换 —— 不再等那一次请求
+    var people by remember {
+        mutableStateOf(
+            ContributorsApi.snapshot(ctx).sortedByDescending { it.contributions.size }
+        )
+    }
+    var peopleLoaded by remember { mutableStateOf(true) }
     var retry by remember { mutableStateOf(0) }
 
     LaunchedEffect(retry) {
@@ -181,7 +186,10 @@ fun LicensesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         // 条目多的排前面。不看"是否已落地"：部分修复是这边还没修干净，
         // 不是他出力少，拿这个把他往后压等于把我们的欠账算到他头上。
         // 同条数时保持接口给的 sort 顺序（稳定排序，不二次打乱）。
-        people = (got ?: emptyList()).sortedByDescending { it.contributions.size }
+        val sorted = (got ?: emptyList()).sortedByDescending { it.contributions.size }
+        if (sorted.isNotEmpty() && sorted.map { it.name } != people.map { it.name }) {
+            people = sorted
+        }
         peopleLoaded = true
     }
 
