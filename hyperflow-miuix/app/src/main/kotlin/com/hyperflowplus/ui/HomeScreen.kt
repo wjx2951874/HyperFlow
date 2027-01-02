@@ -1025,7 +1025,7 @@ private fun EnvItem(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    if (ok) rememberMiuixIcon(MiuixIcons.Symbol.Ok else rememberMiuixIcon(MiuixIcons.Symbol.Close,
+                    if (ok) rememberMiuixIcon(MiuixIcons.Symbol.Ok) else rememberMiuixIcon(MiuixIcons.Symbol.Close),
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
                     tint = Color.White
