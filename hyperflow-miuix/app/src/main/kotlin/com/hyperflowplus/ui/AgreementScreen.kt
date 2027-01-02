@@ -7,11 +7,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +34,10 @@ import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.delay
 import com.hyperflowplus.demu.DemuActivation
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -62,11 +70,14 @@ fun AgreementScreen(
     doc: AgreementDoc = HyperFlowAgreement.doc,
 ) {
     BackHandler { onBack() }
+    /* 菜单开着时返回键先收菜单，别一键退出整页（后注册的优先） */
+    BackHandler(enabled = menuOpen) { menuOpen = false }
 
     val ctx = LocalContext.current
     val agreed = remember { DemuActivation.hasAgreed(ctx) }
     /* 撤回同意的确认浮层：和激活页同一套做法 —— 页内遮罩卡片，
        不走 Scaffold 的 popupHost（那玩意在 KsuPage 里是关掉的）。 */
+    var menuOpen by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var left by remember { mutableStateOf(0) }
 
@@ -87,6 +98,17 @@ fun AgreementScreen(
         modifier = modifier,
         largeTitle = doc.title,
         subtitle = "版本 ${doc.version} · 生效日期 ${doc.date}",
+        actions = {
+            // 三个点在右上角，点开是覆盖当前页的菜单，菜单里才是"撤回同意"
+            GlassIconButton(onClick = { menuOpen = true }, size = 40.dp) {
+                Icon(
+                    imageVector = MiuixIcons.More,
+                    contentDescription = "更多",
+                    modifier = Modifier.size(20.dp),
+                    tint = MiuixTheme.colorScheme.onBackground.copy(alpha = 0.75f)
+                )
+            }
+        },
     ) {
         item(key = "intro") {
             Text(
@@ -125,42 +147,6 @@ fun AgreementScreen(
             }
         }
 
-        item(key = "withdraw") {
-            Column(Modifier.fillMaxWidth()) {
-                Spacer(Modifier.height(16.dp))
-                SmallTitle("撤回")
-                Card(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(
-                            "同意是随时可以撤回的。撤回之后这里会清掉协议同意记录和绑定账号，" +
-                                    "App 退回引导页，要用就得重新读一遍协议、再重新激活。",
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = { if (agreed) asking = true },
-                            enabled = agreed,
-                            colors = ButtonDefaults.buttonColors(
-                                color = MiuixTheme.colorScheme.error.copy(
-                                    alpha = if (agreed) 1f else 0.25f
-                                ),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                            minHeight = 46.dp
-                        ) {
-                            Text(if (agreed) "撤回同意" else "本机没有同意记录")
-                        }
-                    }
-                }
-            }
-        }
-
         item(key = "footer") {
             Column(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.height(18.dp))
@@ -171,6 +157,51 @@ fun AgreementScreen(
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
                 Spacer(Modifier.height(32.dp))
+            }
+        }
+    }
+
+    /* 三个点弹出的覆盖菜单：整页遮罩 + 右上角小卡片，点一下空白就收 */
+    AnimatedVisibility(
+        visible = menuOpen,
+        enter = fadeIn(),
+        exit = fadeOut(),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) { menuOpen = false }
+            )
+            Card(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 76.dp, end = 12.dp)
+                    .width(190.dp),
+                cornerRadius = 20.dp,
+                insideMargin = androidx.compose.foundation.layout.PaddingValues(0.dp)
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = agreed) {
+                            menuOpen = false
+                            asking = true
+                        }
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (agreed) "撤回同意" else "本机没有同意记录",
+                        style = MiuixTheme.textStyles.body1,
+                        color = if (agreed) MiuixTheme.colorScheme.error
+                        else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                }
             }
         }
     }
