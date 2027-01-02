@@ -43,7 +43,7 @@ object HyperFlowAgreement {
      * 改下面 sections 的任何一个字，都要在后台保存一次拿到新 hash 并更新这里；
      * 或者在后台改完、这里不改也行 —— 代价是老用户会多被要求同意一次（不致命，但不体面）。
      */
-    const val BUNDLED_HASH = "8feb23e37d19e442"
+    const val BUNDLED_HASH = "a1e1e775f0270a21"
 
     val doc: AgreementDoc = AgreementDoc(
         version = VERSION,
@@ -142,7 +142,7 @@ object HyperFlowAgreement {
                 "11.4 本协议的订立、效力与解释适用中华人民共和国法律；涉及存储于香港的部分，同时遵守香港特别行政区关于个人资料的规定。争议先协商解决。\n" +
                 "11.5 部分条款被认定无效的，不影响其余条款的效力，应以最接近原意的有效条款替代。\n" +
                 "11.6 本协议以中文版本为准，任何翻译版本仅供参考。\n" +
-                "11.7 联系方式：应用内「作者与反馈」；电子邮件 support@handemu.com；项目仓库 github.com/wjx2951874/HyperFlow。"
+                "11.7 联系方式：应用内「作者与反馈」；电子邮件 support@handemu.com。"
             ),
         ),
     )
