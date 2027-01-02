@@ -288,7 +288,7 @@ fun SettingsScreen(state: HFState, modifier: Modifier = Modifier, backdrop: Back
                 )
                 ArrowPreference(
                     title = "用户协议与隐私政策",
-                    summary = com.hyperflowplus.demu.HyperFlowAgreement.DATE + " 发布 · " +
+                    summary = com.hyperflowplus.demu.AgreementRemote.current(ctx).date + " 发布 · " +
                             "查看完整条款与数据说明",
                     onClick = { MainHolder.onOpenAgreement() }
                 )

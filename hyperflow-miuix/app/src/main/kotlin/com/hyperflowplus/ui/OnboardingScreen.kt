@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,6 +78,7 @@ import com.hyperflowplus.R
 import com.hyperflowplus.demu.DemuActivation
 import com.hyperflowplus.demu.HfSystemInfo
 import com.hyperflowplus.demu.HyperFlowAgreement
+import com.hyperflowplus.demu.AgreementRemote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -359,8 +361,9 @@ fun OnboardingScreen(state: HFState) {
                                             color = MiuixTheme.colorScheme.primary,
                                         )
                                         Text(
-                                            text = "${HyperFlowAgreement.DATE} 发布 · 共 " +
-                                                    "${HyperFlowAgreement.doc.sections.size} 章",
+                                            // 日期与章数都按"当前生效的那份"来，后台改过就跟着变
+                                            text = "${AgreementRemote.current(context).date} 发布 · 共 " +
+                                                    "${AgreementRemote.current(context).sections.size} 章",
                                             fontSize = 11.5.sp,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             modifier = Modifier.padding(top = 2.dp),
