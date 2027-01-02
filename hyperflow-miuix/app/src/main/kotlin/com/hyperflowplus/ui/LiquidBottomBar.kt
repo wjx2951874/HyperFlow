@@ -85,8 +85,9 @@ fun LiquidBottomBar(
     val lensAmount = with(density) { (if (liquid) 24.dp else 7.dp).toPx() }
     val dotLensHeight = with(density) { 10.dp.toPx() }
     val dotLensAmount = with(density) { 12.dp.toPx() }
-    // 只留一点点提亮：白色 tint 叠多了会把采样画面压平成一块白板（beta83 就是这样）
-    val surfaceTint = if (dark) Color.White.copy(alpha = 0.03f) else Color.White.copy(alpha = 0.04f)
+    // 容器色垫底（对应历史上那套的 containerColor 0.4）：让玻璃在纯白页面上也有厚度，
+    // 又不像纯白 tint 那样把采样画面压平
+    val surfaceTint = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = if (dark) 0.34f else 0.42f)
 
     Box(
         modifier = Modifier

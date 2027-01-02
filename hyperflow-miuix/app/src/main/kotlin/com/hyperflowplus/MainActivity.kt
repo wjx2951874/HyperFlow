@@ -502,16 +502,20 @@ Scaffold(
                         Modifier
                             .fillMaxSize()
                             .background(MiuixTheme.colorScheme.surface)
-                            // 悬浮 / 液态两态：外层单独录一份给 Backdrop 库。
-                            // 必须与下面 miuix 的录制节点分开 —— 两个 LayerBackdropNode 挂在
-                            // 同一个节点上会各跑一次 recordLayer(drawContent())，互相把对方的
-                            // graphicsLayer 重放卷进去，底栏采样到的是空纹理（白/黑、看不见）。
-                            .then(
-                                if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "floating") {
-                                    Modifier.liquidLayerBackdrop(liquidBackdrop)
-                                } else Modifier
-                            )
                     ) {
+                        // 液态玻璃专用录制层（Backdrop 库）：只包页面内容，【不含底栏胶囊】。
+                        // 胶囊必须画在它外面 —— 否则胶囊自己也进了被采样的层，采样到的就是
+                        // 自己那块空白，结果是一块白板（beta83/beta84 就是这个现象）。
+                        // 与下面 miuix 的录制放在两个节点上，避免同节点双录制互相干扰。
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (state.bottomBarStyle == "liquid" || state.bottomBarStyle == "floating") {
+                                        Modifier.liquidLayerBackdrop(liquidBackdrop)
+                                    } else Modifier
+                                )
+                        ) {
                         // 录制容器（v0.5.10.1 结构）：
                         // 液态玻璃开启时，只把【页面内容】录进 glassBackdrop。
                         // 胶囊必须放在本容器【之外】——否则 LayerBackdropNode.draw() 里
@@ -545,6 +549,7 @@ Scaffold(
                                     3 -> SettingsScreen(state, contentMod, backdrop = glassBackdrop)
                                 }
                             }
+                        }
                         }
                         // 悬浮胶囊 overlay：在录制容器之外（不污染录制层）、内容 Box 之内
                         // （采样坐标与录制容器同根，换算合法 → 玻璃真实折射、不黑、不闪退）
