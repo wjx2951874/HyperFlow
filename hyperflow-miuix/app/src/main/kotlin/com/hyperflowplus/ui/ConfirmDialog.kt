@@ -172,10 +172,13 @@ fun CannotDeleteDialog(
     ConfirmDialog(
         show = show,
         title = "无法删除",
-        content = "当前选中的消息是小米互联从手机实时同步过来的，本地没有存原件，" +
-            "所以这边删不掉。\n\n" +
-            "它就是手机上那条短信的镜像，这边没有可删的第二份，系统短信里也是同一条。",
+        content = "这些是手机那边实时过来的通知和短信，这边只是把它们显示出来，" +
+            "没有留下能删的副本；删了下一轮同步还会再读回来，所以这里不给删。\n\n" +
+            "要清掉的话，得去手机上的通知或短信应用里处理。",
         singleConfirmText = "知道了",
+        // 单按钮的语义就是「知道了」＝关闭；onConfirm 默认是空实现，
+        // 不接上 onDismiss 的话点了会毫无反应（beta95 实测）。
+        onConfirm = onDismiss,
         onDismiss = onDismiss
     )
 }
