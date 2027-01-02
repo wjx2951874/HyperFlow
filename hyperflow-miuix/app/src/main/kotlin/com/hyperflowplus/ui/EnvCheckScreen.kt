@@ -245,11 +245,11 @@ fun EnvCheckScreen(
         if (forceOn) {
             add(
                 Feature(
-                    name = "解锁时流转",
+                    name = "解锁时转来电",
                     needPkg = "com.android.incallui",
                     needLabel = appLabels["com.android.incallui"] ?: "电话界面",
-                    whenOk = "解锁状态下来电、消息也能转到平板电脑",
-                    whenMissing = "只有锁屏时才会转",
+                    whenOk = "解锁状态下来电也能转过去，不用等它响到锁屏",
+                    whenMissing = "解锁状态下的来电不转（通知照常转，不受这条影响）",
                     installed = incallInstalled,
                 )
             )
@@ -331,7 +331,7 @@ fun EnvCheckScreen(
                     "com.android.incallui",
                     incallInstalled,
                     scoped("com.android.incallui") && scopeWorks,
-                    hint = "「解锁时流转」用它转来电",
+                    hint = "只在「解锁时转来电」要用；转通知不用它",
                 )
             )
         }
