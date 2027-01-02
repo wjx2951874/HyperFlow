@@ -49,6 +49,8 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.hyperflowplus.ui.liquid.lens
+import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
+import top.yukonga.miuix.kmp.material.drawEdgeStroke
 import com.hyperflowplus.ui.liquid.vibrancy
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.blur
@@ -93,7 +95,7 @@ fun LiquidBottomBar(
     // 诊断版：液态档【不垫容器色】（0f），只留折射/模糊/高光。
     // 若玻璃管线在跑，胶囊里上下文会被明显模糊+边缘放大；若看不到任何变化，
     // 说明采样为空（backdrop 没录到内容），那就不是参数问题了。
-    val surfaceAlpha = if (liquid) 0f else 0.65f
+    val surfaceAlpha = if (liquid) 0.40f else 0.65f
     val dotLensHeight = with(density) { 10.dp.toPx() }
     val dotLensAmount = with(density) { 14.dp.toPx() }
     val containerColor = MiuixTheme.colorScheme.surfaceContainer
@@ -130,18 +132,13 @@ fun LiquidBottomBar(
                     onDrawSurface = {
                         drawRect(containerColor.copy(alpha = surfaceAlpha))
                     },
-                    // 自己画边缘高光：上新下暗各一道，白底上就靠它把玻璃的边勾出来
+                    // 边缘光：官方 drawEdgeStroke（双方向光源的轮廓边光），
+                    // 手工画垂直渐变描边在白底上完全撑不出玻璃感，这才是那圈"亮边"的来源。
                     onDrawFront = {
-                        // 亮边：上沿一道实白 + 下沿一道暗边，白底上就靠这一圈把玻璃"勾"出来
-                        val r = size.height / 2f
-                        drawRoundRect(
-                            brush = Brush.verticalGradient(
-                                0f to Color.White.copy(alpha = 0.75f),
-                                0.5f to Color.White.copy(alpha = 0.12f),
-                                1f to Color.Black.copy(alpha = if (dark) 0.30f else 0.12f),
-                            ),
-                            cornerRadius = CornerRadius(r, r),
-                            style = Stroke(width = 1.5.dp.toPx()),
+                        drawEdgeStroke(
+                            shape = capsule,
+                            stroke = if (dark) GlassEdgeStrokes.MiddleLight else GlassEdgeStrokes.MiddleDark,
+                            alpha = 0.75f,
                         )
                     },
                 )
@@ -194,14 +191,10 @@ fun LiquidBottomBar(
                         },
                         onDrawSurface = { drawRect(dotSurface) },
                         onDrawFront = {
-                            val r = size.height / 2f
-                            drawRoundRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.White.copy(alpha = 0.22f),
-                                    1f to Color.Black.copy(alpha = 0.10f),
-                                ),
-                                cornerRadius = CornerRadius(r, r),
-                                style = Stroke(width = 1.dp.toPx()),
+                            drawEdgeStroke(
+                                shape = dotShape,
+                                stroke = if (dark) GlassEdgeStrokes.SmallLight else GlassEdgeStrokes.SmallDark,
+                                alpha = 0.6f,
                             )
                         },
                     )
